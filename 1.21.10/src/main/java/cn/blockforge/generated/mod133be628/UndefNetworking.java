@@ -35,7 +35,8 @@ public final class UndefNetworking {
 
     public static void syncTo(ServerPlayerEntity player) {
         ServerPlayNetworking.send(player, new UndefSyncPayload(
-                UndefSettings.gravity(), UndefSettings.spawnEnabled(), UndefSettings.flyEnabled()));
+                UndefSettings.gravity(), UndefSettings.spawnEnabled(), UndefSettings.flyEnabled(),
+                UndefSettings.unlocked()));
     }
 
     public static void broadcast(MinecraftServer server) {

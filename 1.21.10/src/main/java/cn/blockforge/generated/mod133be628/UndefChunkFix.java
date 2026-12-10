@@ -69,6 +69,7 @@ final class UndefChunkFix {
         StorageKey key = new StorageKey(levelName, World.OVERWORLD, "chunk");
 
         int total = 0;
+        int cleared = 0;
         Integer surfaceY = null;
         for (int index = 0; index < files.size(); index++) {
             Path file = files.get(index);
@@ -88,6 +89,13 @@ final class UndefChunkFix {
                         }
                         NbtCompound chunk = read(region, pos);
                         if (chunk == null) {
+                            continue;
+                        }
+                        // 空区块留在盘上，新世界就不会去生成那块地形，玩家看到的是个洞。
+                        // 玩家脚下那块留着，不然出生点的高度就得靠猜。
+                        if (isEmpty(chunk) && !(pos.x == (playerX >> 4) && pos.z == (playerZ >> 4))) {
+                            region.delete(pos);
+                            cleared++;
                             continue;
                         }
                         Integer surface;
@@ -115,7 +123,43 @@ final class UndefChunkFix {
             total += fixed;
             progress.accept(55 + (int) (30.0 * (index + 1) / files.size()));
         }
+        if (cleared > 0) {
+            UndefMod.LOGGER.info("转换时删掉 {} 个空区块，这些位置会按新世界重新生成", cleared);
+        }
         return new Outcome(total, surfaceY);
+    }
+
+    /** 全是空气、也没留下方块实体和计划刻：这种区块留着会挡住新世界的地形生成 */
+    private static boolean isEmpty(NbtCompound root) {
+        NbtCompound data = root.getCompound("Level").orElse(root);
+        for (NbtElement element : data.getListOrEmpty("sections")) {
+            if (!(element instanceof NbtCompound section)) {
+                continue;
+            }
+            NbtList palette = section.getCompoundOrEmpty("block_states").getListOrEmpty("palette");
+            if (palette.isEmpty()) {
+                continue;
+            }
+            if (palette.size() > 1 || !isAir(palette.getCompoundOrEmpty(0))) {
+                return false;
+            }
+        }
+        if (!data.getListOrEmpty("block_entities").isEmpty()
+                || !data.getListOrEmpty("entities").isEmpty()
+                || !data.getListOrEmpty("block_ticks").isEmpty()
+                || !data.getListOrEmpty("fluid_ticks").isEmpty()) {
+            return false;
+        }
+        for (NbtElement layer : data.getListOrEmpty("PostProcessing")) {
+            if (layer instanceof NbtList list && !list.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAir(NbtCompound entry) {
+        return "minecraft:air".equals(entry.getString("Name", ""));
     }
 
     private static NbtCompound read(RegionFile region, ChunkPos pos) {

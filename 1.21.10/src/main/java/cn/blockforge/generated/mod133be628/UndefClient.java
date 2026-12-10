@@ -21,7 +21,8 @@ public final class UndefClient implements ClientModInitializer {
                 KeyBinding.Category.MISC));
 
         ClientPlayNetworking.registerGlobalReceiver(UndefSyncPayload.ID, (payload, context) ->
-                UndefClientState.set(payload.gravity(), payload.spawnEnabled(), payload.flyEnabled()));
+                UndefClientState.set(payload.gravity(), payload.spawnEnabled(), payload.flyEnabled(),
+                        payload.unlocked()));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) {
@@ -34,11 +35,25 @@ public final class UndefClient implements ClientModInitializer {
                     client.player.sendMessage(Text.translatable("message.mod_133be628.not_admin"), true);
                     continue;
                 }
+                if (!inUndefinedWorld(client) && !UndefClientState.unlocked()) {
+                    client.player.sendMessage(Text.translatable("message.mod_133be628.locked"), false);
+                    continue;
+                }
                 if (client.currentScreen == null) {
                     client.setScreen(new UndefSeedScreen());
                 }
             }
         });
+    }
+
+    /** 无定义世界本来就能用，普通世界要先 /undef unlock */
+    private static boolean inUndefinedWorld(MinecraftClient client) {
+        if (client.world == null) {
+            return false;
+        }
+        return client.world.getDimensionEntry().getKey()
+                .map(key -> key.equals(UndefMod.DIMENSION_TYPE_KEY))
+                .orElse(false);
     }
 
     /** 客户端判断自己是不是管理员 */

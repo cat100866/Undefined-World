@@ -320,8 +320,8 @@ public final class UndefPostGen {
             reply(source, Component.translatable("message.mod_133be628.chunk_disabled"));
             return false;
         }
-        if (!UndefRules.isUndefinedWorld(world)) {
-            reply(source, Component.translatable("message.mod_133be628.not_undefined"));
+        if (!UndefRules.isUndefinedWorld(world) && !UndefSettings.unlocked()) {
+            reply(source, Component.translatable("message.mod_133be628.locked"));
             return false;
         }
         if (!UndefAccess.isAdmin(source)) {

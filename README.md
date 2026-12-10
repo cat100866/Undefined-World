@@ -45,6 +45,10 @@ Everything lives under `/undefchunk` and `/undef`. Both need gamemaster permissi
 | `/undef gravity <0..1>` | 0 is zero-g |
 | `/undef spawn <true\|false>` | Turn natural spawning on or off |
 | `/undef fly <on\|off>` | Survival flight |
+| `/undef unlock` | Allow chunk generation in normal worlds |
+| `/undef lock` | Put it back under lock |
+
+Outside an Undefined world the whole thing is locked: the command, the panel and the hotkey all answer with the same line telling you to run `/undef unlock`. The flag sits in `undefined_world.json` next to `level.dat`, so it survives a restart. Unlocking needs real cheats, not just being the owner of a singleplayer save, which is what keeps it from happening by accident in a survival world.
 
 Command blocks and the console work too. They generate around the command source's position and write progress into the command output.
 
@@ -66,7 +70,8 @@ Select a save in the world list and press **Convert world** at the bottom. The m
 
 1. Swaps the world type in `level.dat` for a vanilla one. Seed and structure settings stay as they were.
 2. Rewrites the chunks from 4064 blocks tall to 384. The section list, heightmaps and post-processing data all have to be recalculated. Getting this wrong is what makes a converted world hang on the loading screen.
-3. Turns off permanent flight, turns spawning back on, deletes the mod's settings file.
+3. Drops chunks that are nothing but air. Left in place they tell the vanilla generator the terrain is already done, and you end up walking into a hole where the void used to be. Remove the record and the new world fills those areas the first time a player gets near. The chunk you're standing in is kept so the spawn point has something to stand on.
+4. Turns off permanent flight, turns spawning back on, deletes the mod's settings file.
 
 The result opens without the mod installed.
 
@@ -88,19 +93,13 @@ Your world's own generation never runs, so walking away afterwards behaves norma
 
 ## Building
 
-Two separate projects, one per version. Each ships its own wrapper — use that one, not whatever Gradle is on your PATH.
-
 ```bash
-cd 26.1.2      # JDK 25
-./gradlew build
-
-cd 1.21.10     # JDK 21
 ./gradlew build
 ```
 
-Output lands in `build/libs`. For development, `./gradlew runServer` or `runClient` inside the version you're working on.
+Output lands in `build/libs`. For development, `./gradlew runServer` or `runClient`.
 
-The first build downloads dependencies and client assets, so give it a few minutes.
+The 26.1.2 branch needs JDK 25, the 1.21.10 branch needs JDK 21. The first build downloads dependencies and client assets, so give it a few minutes.
 
 ## Credits
 

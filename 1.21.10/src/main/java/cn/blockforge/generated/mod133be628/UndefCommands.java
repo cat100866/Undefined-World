@@ -98,7 +98,11 @@ public final class UndefCommands {
                             .then(CommandManager.literal("on")
                                     .executes(context -> setFly(context.getSource(), true)))
                             .then(CommandManager.literal("off")
-                                    .executes(context -> setFly(context.getSource(), false)))));
+                                    .executes(context -> setFly(context.getSource(), false))))
+                    .then(CommandManager.literal("unlock")
+                            .executes(context -> setUnlocked(context.getSource(), true)))
+                    .then(CommandManager.literal("lock")
+                            .executes(context -> setUnlocked(context.getSource(), false))));
         });
     }
 
@@ -201,6 +205,20 @@ public final class UndefCommands {
             UndefRules.applyFlightRule(player, enabled);
         }
         source.sendFeedback(() -> Text.translatable("message.mod_133be628.fly_set", spawnText(enabled)), true);
+        return 1;
+    }
+
+    /** 只有真开着作弊的人能改这个开关，普通单人档的主人也不行 */
+    private static int setUnlocked(ServerCommandSource source, boolean unlocked) {
+        if (!UndefAccess.hasCheats(source)) {
+            source.sendError(Text.translatable("message.mod_133be628.need_cheats"));
+            return 0;
+        }
+        UndefSettings.setUnlocked(unlocked);
+        UndefSettings.save();
+        UndefNetworking.broadcast(source.getServer());
+        source.sendFeedback(() -> Text.translatable("message.mod_133be628.unlock_set",
+                spawnText(unlocked)), true);
         return 1;
     }
 

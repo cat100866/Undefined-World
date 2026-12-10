@@ -32,6 +32,11 @@ public final class UndefAccess {
         return isSingleplayerHost(player);
     }
 
+    /** 真的开着作弊：不看单人主机，只看权限等级 */
+    public static boolean hasCheats(ServerCommandSource source) {
+        return source != null && source.hasPermissionLevel(2);
+    }
+
     /** 是不是单人存档的主人（主机本人） */
     public static boolean isSingleplayerHost(ServerPlayerEntity player) {
         if (player == null) {

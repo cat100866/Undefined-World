@@ -21,6 +21,8 @@ public final class UndefSettings {
     private static boolean spawnEnabled = false;
     /** 无定义世界里的飞行开关（默认开着）。关掉之后连创造模式以外的人都不能飞 */
     private static boolean flyEnabled = true;
+    /** 普通世界要不要放开区块生成。默认关着，得用命令开 */
+    private static boolean unlocked = false;
     private static Path file;
 
     private UndefSettings() {
@@ -30,6 +32,7 @@ public final class UndefSettings {
         gravity = 0.0f;
         spawnEnabled = false;
         flyEnabled = true;
+        unlocked = false;
         try {
             Path dir = server.getSavePath(WorldSavePath.ROOT);
             file = dir.resolve(FILE_NAME);
@@ -44,12 +47,16 @@ public final class UndefSettings {
                 if (root.has("fly_enabled")) {
                     flyEnabled = root.get("fly_enabled").getAsBoolean();
                 }
+                if (root.has("unlocked")) {
+                    unlocked = root.get("unlocked").getAsBoolean();
+                }
             }
         } catch (Exception e) {
             UndefMod.LOGGER.warn("读取无定义世界设置失败，使用默认值", e);
             gravity = 0.0f;
             spawnEnabled = false;
             flyEnabled = true;
+            unlocked = false;
         }
     }
 
@@ -62,6 +69,7 @@ public final class UndefSettings {
             root.addProperty("gravity", gravity);
             root.addProperty("spawn_enabled", spawnEnabled);
             root.addProperty("fly_enabled", flyEnabled);
+            root.addProperty("unlocked", unlocked);
             Files.writeString(file, GSON.toJson(root));
         } catch (Exception e) {
             UndefMod.LOGGER.warn("保存无定义世界设置失败", e);
@@ -90,6 +98,14 @@ public final class UndefSettings {
 
     public static void setFlyEnabled(boolean value) {
         flyEnabled = value;
+    }
+
+    public static boolean unlocked() {
+        return unlocked;
+    }
+
+    public static void setUnlocked(boolean value) {
+        unlocked = value;
     }
 
     private static float clamp(float value) {

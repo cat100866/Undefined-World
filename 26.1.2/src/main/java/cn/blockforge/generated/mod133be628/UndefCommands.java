@@ -108,7 +108,11 @@ public final class UndefCommands {
                             .then(Commands.literal("on")
                                     .executes(context -> setFly(context.getSource(), true)))
                             .then(Commands.literal("off")
-                                    .executes(context -> setFly(context.getSource(), false)))));
+                                    .executes(context -> setFly(context.getSource(), false))))
+                    .then(Commands.literal("unlock")
+                            .executes(context -> setUnlocked(context.getSource(), true)))
+                    .then(Commands.literal("lock")
+                            .executes(context -> setUnlocked(context.getSource(), false))));
         });
     }
 
@@ -232,7 +236,20 @@ public final class UndefCommands {
         return 1;
     }
 
-    private static Component spawnText(boolean enabled) {
-        return Component.translatable(enabled ? "message.mod_133be628.on" : "message.mod_133be628.off");
+    /** 只有真开着作弊的人能改这个开关，普通单人档的主人也不行 */
+    private static int setUnlocked(CommandSourceStack source, boolean unlocked) {
+        if (!UndefAccess.hasCheats(source)) {
+            source.sendFailure(Component.translatable("message.mod_133be628.need_cheats"));
+            return 0;
+        }
+        UndefSettings.setUnlocked(unlocked);
+        UndefSettings.save();
+        UndefNetworking.broadcast(source.getServer());
+        source.sendSuccess(() -> Component.translatable("message.mod_133be628.unlock_set",
+                spawnText(unlocked)), true);
+        return 1;
+    }
+
+    private static Component spawnText(boolean enabled) {        return Component.translatable(enabled ? "message.mod_133be628.on" : "message.mod_133be628.off");
     }
 }

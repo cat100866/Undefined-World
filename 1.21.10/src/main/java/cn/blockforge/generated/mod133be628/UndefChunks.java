@@ -40,7 +40,9 @@ import net.minecraft.world.biome.source.BiomeCoords;
 import net.minecraft.world.biome.source.BiomeSource;
 import net.minecraft.world.biome.source.FixedBiomeSource;
 import net.minecraft.world.biome.source.util.MultiNoiseUtil;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.util.math.BlockBox;
 import net.minecraft.world.chunk.PalettesFactory;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
@@ -414,8 +416,8 @@ public final class UndefChunks {
             reply(source, player, Text.translatable("message.mod_133be628.chunk_disabled"));
             return 0;
         }
-        if (!UndefRules.isUndefinedWorld(world)) {
-            reply(source, player, Text.translatable("message.mod_133be628.not_undefined"));
+        if (!UndefRules.isUndefinedWorld(world) && !UndefSettings.unlocked()) {
+            reply(source, player, Text.translatable("message.mod_133be628.locked"));
             return 0;
         }
 
@@ -612,13 +614,13 @@ public final class UndefChunks {
         if (job.fallback) {
             job.stage = "应急地形";
             return switch (setup.kind()) {
-                case UNDEFINED -> voidTerrain(setup);
+                case UNDEFINED -> voidTerrain(job.world.getBottomY());
                 case FLAT -> flatTerrain(setup);
                 default -> sampledTerrain(job, setup);
             };
         }
         return switch (setup.kind()) {
-            case UNDEFINED -> voidTerrain(setup);
+            case UNDEFINED -> voidTerrain(job.world.getBottomY());
             case FLAT -> flatTerrain(setup);
             default -> {
                 try {
@@ -1197,14 +1199,14 @@ public final class UndefChunks {
         return new Terrain(columns, biome, column.endY(), false);
     }
 
-    private static Terrain voidTerrain(Setup setup) {
-        int bottom = setup.view().getBottomY();
+    /** 虚空地形：只有最底下一层基岩。位置按存档自己的底部算，不是原版主世界的 -64 */
+    private static Terrain voidTerrain(int floorY) {
         Column[] columns = new Column[256];
-        Column column = new Column(bottom, new BlockState[]{BEDROCK});
+        Column column = new Column(floorY, new BlockState[]{BEDROCK});
         for (int i = 0; i < 256; i++) {
             columns[i] = column;
         }
-        return new Terrain(columns, "", bottom, false);
+        return new Terrain(columns, "", floorY, false);
     }
 
     /** 会不会下雪/结冰的生物群系 */
@@ -1390,20 +1392,10 @@ public final class UndefChunks {
         }
         job.offset = offset;
 
-        int clearTop = job.sourceTop + offset + 2;
-        int clearBottom = job.sourceBottom + offset - 2;
-        Map<Long, int[]> placed = LAST_PLACED.get(world.getRegistryKey());
-        int[] previous = placed == null ? null : placed.get(job.pos.toLong());
-        if (previous != null) {
-            clearBottom = Math.min(clearBottom, previous[0] - 2);
-            clearTop = Math.max(clearTop, previous[1] + 2);
-        } else if (!job.vanillaCoords) {
-            // 没有记录（比如换了一次游戏）时按玩家位置多清一段，免得旧地形留一半。
-            clearBottom = Math.min(clearBottom, wantedTop - 150);
-            clearTop = Math.max(clearTop, wantedTop + 40);
-        }
-        job.clearBottom = Math.max(world.getBottomY() + 1, clearBottom);
-        job.clearTop = Math.min(world.getTopYInclusive() - 1, clearTop);
+        // 整列清空。源地形比脚下矮的时候，只清源范围会在下面留一层旧地形，
+        // 换成虚空或者别的地形以后，挖开地面就会看到老山体。
+        job.clearBottom = world.getBottomY() + 1;
+        job.clearTop = world.getTopYInclusive() - 1;
         job.clearY = job.clearBottom;
         job.phase = Phase.CLEARING;
     }
@@ -1414,8 +1406,15 @@ public final class UndefChunks {
         int startZ = job.pos.getStartZ();
         long deadline = System.nanoTime() + TICK_BUDGET_NANOS;
         BlockPos.Mutable cursor = new BlockPos.Mutable();
+        Chunk chunk = world.getChunk(job.pos.x, job.pos.z);
         while (job.clearY <= job.clearTop) {
             int y = job.clearY;
+            // 虚空世界整列都是空气，按段跳过比逐格问快两个数量级
+            ChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+            if (section.isEmpty()) {
+                job.clearY++;
+                continue;
+            }
             for (int lz = 0; lz < 16; lz++) {
                 for (int lx = 0; lx < 16; lx++) {
                     cursor.set(startX + lx, y, startZ + lz);
@@ -1431,8 +1430,29 @@ public final class UndefChunks {
             }
             job.clearY++;
         }
+        dropTicks(world, job.pos);
         job.yCursor = job.sourceBottom;
         job.phase = Phase.PLACING;
+    }
+
+    /** 刚放下去的方块会给自己排计划刻，水就是这么一路流进虚空的。整列做完清一次 */
+    private static void dropTicks(ServerWorld world, ChunkPos pos) {
+        BlockBox column = new BlockBox(pos.getStartX(), world.getBottomY(), pos.getStartZ(),
+                pos.getEndX(), world.getTopYInclusive(), pos.getEndZ());
+        world.getBlockTickScheduler().clearNextTicks(column);
+        world.getFluidTickScheduler().clearNextTicks(column);
+    }
+
+    /** 浮空岛、虚空这类源地形底下没有基岩，补一层，不然玩家挖穿就掉出去了 */
+    private static void fillFloor(ServerWorld world, ChunkPos pos) {
+        int y = world.getBottomY();
+        BlockPos.Mutable cursor = new BlockPos.Mutable();
+        for (int i = 0; i < 256; i++) {
+            cursor.set(pos.getStartX() + (i & 15), y, pos.getStartZ() + (i >> 4));
+            if (world.getBlockState(cursor).isAir()) {
+                world.setBlockState(cursor, BEDROCK, Block.NOTIFY_LISTENERS);
+            }
+        }
     }
 
     private static void placeStep(Job job) {
@@ -1467,6 +1487,8 @@ public final class UndefChunks {
             }
             job.yCursor++;
         }
+        fillFloor(world, job.pos);
+        dropTicks(world, job.pos);
         job.phase = Phase.DECORATING;
     }
 

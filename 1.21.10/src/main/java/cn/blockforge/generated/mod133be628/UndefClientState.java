@@ -5,14 +5,16 @@ public final class UndefClientState {
     private static float gravity = 0.0f;
     private static boolean spawnEnabled = false;
     private static boolean flyEnabled = true;
+    private static boolean unlocked = false;
 
     private UndefClientState() {
     }
 
-    public static void set(float gravity, boolean spawnEnabled, boolean flyEnabled) {
+    public static void set(float gravity, boolean spawnEnabled, boolean flyEnabled, boolean unlocked) {
         UndefClientState.gravity = Math.max(0.0f, Math.min(1.0f, gravity));
         UndefClientState.spawnEnabled = spawnEnabled;
         UndefClientState.flyEnabled = flyEnabled;
+        UndefClientState.unlocked = unlocked;
     }
 
     public static float gravity() {
@@ -25,5 +27,9 @@ public final class UndefClientState {
 
     public static boolean flyEnabled() {
         return flyEnabled;
+    }
+
+    public static boolean unlocked() {
+        return unlocked;
     }
 }

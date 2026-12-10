@@ -33,9 +33,13 @@ public final class UndefAccess {
         return isSingleplayerHost(player);
     }
 
+    /** 真的开着作弊：不看单人主机，只看权限等级 */
+    public static boolean hasCheats(CommandSourceStack source) {
+        return source != null && source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+    }
+
     /** 是不是单人存档的主人（主机本人） */
-    public static boolean isSingleplayerHost(ServerPlayer player) {
-        if (player == null) {
+    public static boolean isSingleplayerHost(ServerPlayer player) {        if (player == null) {
             return false;
         }
         MinecraftServer server = player.level().getServer();
