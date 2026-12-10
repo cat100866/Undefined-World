@@ -23,7 +23,7 @@ Stand where you want the chunk, run it, and the 16×16 under your feet becomes w
 | Minecraft | Mod version | Fabric Loader | Fabric API | Java |
 |---|---|---|---|---|
 | 26.1.2 | 2.0.0-mc26.1 | 0.19.5+ | 0.155.3+26.1.2 | 25 |
-| 1.21.10 | 1.0.0-r18 | 0.19.5+ | 0.138.4+1.21.10 | 21 |
+| 1.21.10 | 1.0.0-r19 | 0.19.5+ | 0.138.4+1.21.10 | 21 |
 
 The mod works server-side. Install it on the client too if you want the in-game panel and the save converter.
 
