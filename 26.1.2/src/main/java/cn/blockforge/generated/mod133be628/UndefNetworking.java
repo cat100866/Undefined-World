@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-/** 客户端与服务器之间的两个小包： */
 public final class UndefNetworking {
     private UndefNetworking() {
     }
@@ -18,7 +17,6 @@ public final class UndefNetworking {
                 context.server().execute(() -> dispatch(context.player(), payload)));
     }
 
-    /** 按 action 分发；空 action 当作地形生成，兼容旧客户端 */
     private static void dispatch(ServerPlayer player, UndefSeedPayload payload) {
         String action = payload.action() == null ? "" : payload.action();
         if ("structures".equals(action)) {

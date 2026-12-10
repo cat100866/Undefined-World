@@ -5,7 +5,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** 服务器 → 客户端：同步重力系数、刷怪开关、飞行开关，以及普通世界有没有解锁 */
 public record UndefSyncPayload(float gravity, boolean spawnEnabled, boolean flyEnabled,
                                boolean unlocked) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<UndefSyncPayload> TYPE =

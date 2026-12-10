@@ -8,9 +8,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** 通用的「一页一页的选项列表」，世界类型和生物群系都用它挑 */
 public final class UndefPickerScreen extends Screen {
-    /** 一个选项：id 是发给服务器的值，label 是界面上显示的名字 */
     public record Option(String id, Component label) {
     }
 
@@ -108,7 +106,6 @@ public final class UndefPickerScreen extends Screen {
         return false;
     }
 
-    /** 关掉这一屏时回到父界面，而不是直接回到游戏 */
     @Override
     public void onClose() {
         if (this.minecraft != null) {

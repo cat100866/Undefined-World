@@ -24,11 +24,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** 把「无定义」世界里的区块数据，改写成普通原版世界能读的样子 */
 final class UndefChunkFix {
     private static final Pattern REGION_NAME = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 
-    /** 每个区块里一列有几个高度值（16 × 16） */
     private static final int COLUMNS = 256;
 
     record Outcome(int chunks, Integer surfaceY) {
@@ -38,7 +36,6 @@ final class UndefChunkFix {
     private UndefChunkFix() {
     }
 
-    /** 改写存档里主世界的所有区块文件 */
     static Outcome rewrite(Path saveDir, int oldMinY, int oldHeight, int newMinY, int newHeight,
                            int playerX, int playerZ, IntConsumer progress) throws IOException {
         if (oldMinY == Integer.MIN_VALUE || newMinY == Integer.MIN_VALUE) {
@@ -48,7 +45,10 @@ final class UndefChunkFix {
             // 高度范围一样，原样就是对的，不用动。
             return Outcome.NONE;
         }
-        Path regionDir = saveDir.resolve("region");
+        Path regionDir = saveDir.resolve("dimensions/minecraft/overworld/region");
+        if (!Files.isDirectory(regionDir)) {
+            regionDir = saveDir.resolve("region");
+        }
         if (!Files.isDirectory(regionDir)) {
             return Outcome.NONE;
         }
@@ -93,7 +93,8 @@ final class UndefChunkFix {
                         }
                         // 空区块留在盘上，新世界就不会去生成那块地形，玩家看到的是个洞。
                         // 玩家脚下那块留着，不然出生点的高度就得靠猜。
-                        if (isEmpty(chunk) && !(pos.x() == (playerX >> 4) && pos.z() == (playerZ >> 4))) {
+                        if (isEmpty(chunk, newMinY, newHeight)
+                                && !(pos.x() == (playerX >> 4) && pos.z() == (playerZ >> 4))) {
                             region.clear(pos);
                             cleared++;
                             continue;
@@ -129,11 +130,17 @@ final class UndefChunkFix {
         return new Outcome(total, surfaceY);
     }
 
-    /** 全是空气、也没留下方块实体和计划刻：这种区块留着会挡住新世界的地形生成 */
-    private static boolean isEmpty(CompoundTag root) {
+    private static boolean isEmpty(CompoundTag root, int newMinY, int newHeight) {
         CompoundTag data = root.getCompound("Level").orElse(root);
+        int maxY = newMinY + newHeight - 1;
+        int bottom = Math.floorDiv(newMinY, 16);
+        int top = Math.floorDiv(maxY, 16);
         for (Tag element : data.getListOrEmpty("sections")) {
             if (!(element instanceof CompoundTag section)) {
+                continue;
+            }
+            int y = section.getByteOr("Y", (byte) 0);
+            if (y < bottom || y > top) {
                 continue;
             }
             ListTag palette = section.getCompoundOrEmpty("block_states").getListOrEmpty("palette");
@@ -144,18 +151,36 @@ final class UndefChunkFix {
                 return false;
             }
         }
-        if (!data.getListOrEmpty("block_entities").isEmpty()
-                || !data.getListOrEmpty("entities").isEmpty()
-                || !data.getListOrEmpty("block_ticks").isEmpty()
-                || !data.getListOrEmpty("fluid_ticks").isEmpty()) {
-            return false;
-        }
-        for (Tag layer : data.getListOrEmpty("PostProcessing")) {
-            if (layer instanceof ListTag list && !list.isEmpty()) {
-                return false;
+        return !anyAt(data.getListOrEmpty("block_entities"), newMinY, maxY)
+                && !anyAt(data.getListOrEmpty("block_ticks"), newMinY, maxY)
+                && !anyAt(data.getListOrEmpty("fluid_ticks"), newMinY, maxY)
+                && !anyEntityAt(data.getListOrEmpty("entities"), newMinY, maxY);
+    }
+
+    private static boolean anyAt(ListTag list, int minY, int maxY) {
+        for (Tag element : list) {
+            if (element instanceof CompoundTag entry) {
+                int y = entry.getIntOr("y", 0);
+                if (y >= minY && y <= maxY) {
+                    return true;
+                }
             }
         }
-        return true;
+        return false;
+    }
+
+    private static boolean anyEntityAt(ListTag list, int minY, int maxY) {
+        for (Tag element : list) {
+            if (!(element instanceof CompoundTag entry)) {
+                continue;
+            }
+            ListTag pos = entry.getListOrEmpty("Pos");
+            double y = pos.size() >= 3 ? pos.getDoubleOr(1, 0.0) : 0.0;
+            if (y >= minY && y <= maxY) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isAir(CompoundTag entry) {
@@ -285,7 +310,6 @@ final class UndefChunkFix {
         data.put("PostProcessing", fixed);
     }
 
-    /** 列表里每项都有 y 坐标（方块实体、计划刻），y 出了新世界的丢掉 */
     private static void filterByY(CompoundTag data, String key, int minY, int maxY) {
         Optional<ListTag> optional = data.getList(key);
         if (optional.isEmpty()) {
@@ -304,7 +328,6 @@ final class UndefChunkFix {
         data.put(key, fixed);
     }
 
-    /** 实体用 Pos 列表里的 y */
     private static void filterEntities(CompoundTag data, int minY, int maxY) {
         Optional<ListTag> optional = data.getList("entities");
         if (optional.isEmpty()) {
@@ -327,7 +350,6 @@ final class UndefChunkFix {
         data.put("entities", fixed);
     }
 
-    /** 存一个高度要几位：原版是 ceil(log2(高度 + 1)) */
     private static int bitsFor(int height) {
         int bits = 0;
         while ((1 << bits) <= height) {

@@ -27,7 +27,6 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
-/** 管理员命令： */
 public final class UndefCommands {
     private UndefCommands() {
     }
@@ -116,7 +115,6 @@ public final class UndefCommands {
         });
     }
 
-    /** 命令入口：玩家敲的按玩家位置算，命令方块/控制台按命令源的位置算 */
     private static int generate(CommandContext<CommandSourceStack> context, String seed, String world, String biome) {
         return generate(context, seed, world, biome, UndefTerrainOptions.Detail.FULL.id());
     }
@@ -162,7 +160,6 @@ public final class UndefCommands {
         return SharedSuggestionProvider.suggest(ids, builder);
     }
 
-    /** 「生成内容」（full / lite）这一层子节点 */
     private static ArgumentBuilder<CommandSourceStack, ?> detailBranch(
             Function<CommandContext<CommandSourceStack>, String> biome) {
         return Commands.argument("detail", StringArgumentType.word())
@@ -236,7 +233,6 @@ public final class UndefCommands {
         return 1;
     }
 
-    /** 只有真开着作弊的人能改这个开关，普通单人档的主人也不行 */
     private static int setUnlocked(CommandSourceStack source, boolean unlocked) {
         if (!UndefAccess.hasCheats(source)) {
             source.sendFailure(Component.translatable("message.mod_133be628.need_cheats"));

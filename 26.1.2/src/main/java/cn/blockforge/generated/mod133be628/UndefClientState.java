@@ -1,6 +1,5 @@
 package cn.blockforge.generated.mod133be628;
 
-/** 客户端保存服务器同步下来的设置，供重力 mixin 和热键判断使用 */
 public final class UndefClientState {
     private static float gravity = 0.0f;
     private static boolean spawnEnabled = false;

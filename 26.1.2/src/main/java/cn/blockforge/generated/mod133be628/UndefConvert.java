@@ -33,15 +33,16 @@ import java.util.Optional;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 
-/** 「转换世界」：把一个「无定义」存档复制成一个普通的原版存档 */
 public final class UndefConvert {
-    /** 本模组的「无定义」维度类型 id，level.dat 里就是靠它认出这个存档的 */
     public static final String DIMENSION_TYPE_ID = "mod_133be628:undefined";
+
+    // 26.x 起世界生成设置和游戏规则都在 data/ 下，不在 level.dat 里。
+    private static final String WORLD_GEN_PATH = "data/minecraft/world_gen_settings.dat";
+    private static final String GAME_RULES_PATH = "data/minecraft/game_rules.dat";
 
     private UndefConvert() {
     }
 
-    /** 能转换成的原版世界类型 */
     public enum Target {
         NORMAL("normal"),
         FLAT("flat"),
@@ -74,7 +75,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 转换结果：新存档的文件夹名，以及新旧两个世界的高度范围（用来告诉玩家哪里被截断了） */
     public record Result(String folder, int oldMinY, int oldHeight, int newMinY, int newHeight) {
         public boolean truncated() {
             if (this.oldMinY == Integer.MIN_VALUE || this.newMinY == Integer.MIN_VALUE) {
@@ -84,7 +84,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 存档目录：客户端里就是 &lt;游戏目录&gt;/saves */
     public static Path savesDirectory() {
         return Minecraft.getInstance().getLevelSource().getBaseDir();
     }
@@ -93,19 +92,18 @@ public final class UndefConvert {
         if (saveName == null || saveName.isBlank()) {
             return false;
         }
+        Path dir = savesDirectory().resolve(saveName);
         try {
-            Path levelDat = savesDirectory().resolve(saveName).resolve("level.dat");
-            if (!Files.isRegularFile(levelDat)) {
+            if (!Files.isRegularFile(dir.resolve("level.dat"))) {
                 return false;
             }
-            return DIMENSION_TYPE_ID.equals(overworldType(readLevel(levelDat)));
+            return DIMENSION_TYPE_ID.equals(overworldType(settingsRoot(dir)));
         } catch (Throwable t) {
             UndefMod.LOGGER.warn("读取存档「{}」的世界类型失败：{}", saveName, t.toString());
             return false;
         }
     }
 
-    /** 开始转换。这个方法会做文件读写，别放在主线程上跑 */
     public static Result convert(String saveName, Target target, String suffix, IntConsumer progress)
             throws IOException {
         Path saves = savesDirectory();
@@ -114,7 +112,7 @@ public final class UndefConvert {
             throw new IOException("找不到存档文件夹：" + saveName);
         }
         CompoundTag original = readLevel(src.resolve("level.dat"));
-        String oldType = overworldType(original);
+        String oldType = overworldType(settingsRoot(src));
         if (!DIMENSION_TYPE_ID.equals(oldType)) {
             throw new IOException("这个存档不是无定义世界（主世界类型是 " + oldType + "）");
         }
@@ -141,7 +139,7 @@ public final class UndefConvert {
             progress.accept(86);
             rewriteLevel(dst, target, suffix, newRange, chunks.surfaceY());
             progress.accept(94);
-            sanitizePlayerData(dst.resolve("playerdata"), newRange, chunks.surfaceY());
+            sanitizePlayerData(dst.resolve("players"), newRange, chunks.surfaceY());
 
             try {
                 Files.deleteIfExists(dst.resolve("undefined_world.json"));
@@ -166,7 +164,6 @@ public final class UndefConvert {
                 newRange == null ? Integer.MIN_VALUE : newRange[1]);
     }
 
-    /** 删掉一棵目录树（只在转换失败、清理自己的半截副本时用） */
     private static void deleteTree(Path dir) {
         if (!Files.exists(dir)) {
             return;
@@ -190,15 +187,26 @@ public final class UndefConvert {
         return NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap());
     }
 
-    private static String overworldType(CompoundTag root) {
-        CompoundTag data = root.getCompoundOrEmpty("Data");
-        CompoundTag settings = data.getCompoundOrEmpty("WorldGenSettings");
-        CompoundTag dimensions = settings.getCompoundOrEmpty("dimensions");
+    private static CompoundTag settingsRoot(Path saveDir) throws IOException {
+        Path file = saveDir.resolve(WORLD_GEN_PATH);
+        if (Files.isRegularFile(file)) {
+            return NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        }
+        CompoundTag level = readLevel(saveDir.resolve("level.dat"));
+        CompoundTag old = level.getCompoundOrEmpty("Data").getCompound("WorldGenSettings").orElse(null);
+        CompoundTag root = new CompoundTag();
+        if (old != null) {
+            root.put("data", old);
+        }
+        return root;
+    }
+
+    private static String overworldType(CompoundTag settings) {
+        CompoundTag dimensions = settings.getCompoundOrEmpty("data").getCompoundOrEmpty("dimensions");
         CompoundTag overworld = dimensions.getCompoundOrEmpty("minecraft:overworld");
         return overworld.getStringOr("type", "");
     }
 
-    /** 整个存档复制一份，跳过原版自己也跳的那几个临时文件 */
     private static void copyTree(Path src, Path dst, IntConsumer progress) throws IOException {
         List<Path> files;
         try (Stream<Path> walk = Files.walk(src)) {
@@ -229,7 +237,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 新存档的文件夹名：原来的名字 + 世界类型，重名就加编号 */
     private static String uniqueFolder(Path saves, String base, Target target) {
         String clean = base == null ? "" : base.replaceAll("[^a-zA-Z0-9_\\-]", "_");
         if (clean.isBlank()) {
@@ -248,23 +255,23 @@ public final class UndefConvert {
         return name;
     }
 
-    /** 把新存档的 level.dat 改成原版世界类型 */
     private static void rewriteLevel(Path dst, Target target, String suffix, int[] newRange,
                                      Integer surfaceY) throws IOException {
         Path levelDat = dst.resolve("level.dat");
         CompoundTag root = readLevel(levelDat);
         CompoundTag data = root.getCompound("Data")
                 .orElseThrow(() -> new IOException("level.dat 里没有 Data"));
-        CompoundTag oldSettings = data.getCompound("WorldGenSettings")
-                .orElseThrow(() -> new IOException("level.dat 里没有世界生成设置"));
 
-        CompoundTag settings = new CompoundTag();
-        settings.putLong("seed", oldSettings.getLongOr("seed", 0L));
-        settings.putBoolean("generate_features", oldSettings.getBooleanOr("generate_features", true));
-        settings.putBoolean("bonus_chest", oldSettings.getBooleanOr("bonus_chest", false));
-        settings.put("dimensions", presetDimensions(target));
-        checkSettings(settings);
-        data.put("WorldGenSettings", settings);
+        Path genFile = dst.resolve(WORLD_GEN_PATH);
+        if (Files.isRegularFile(genFile)) {
+            CompoundTag gen = NbtIo.readCompressed(genFile, NbtAccounter.unlimitedHeap());
+            gen.put("data", freshSettings(gen.getCompoundOrEmpty("data"), target));
+            NbtIo.writeCompressed(gen, genFile);
+        } else {
+            CompoundTag old = data.getCompound("WorldGenSettings")
+                    .orElseThrow(() -> new IOException("level.dat 里没有世界生成设置"));
+            data.put("WorldGenSettings", freshSettings(old, target));
+        }
 
         // 名字改一下，存档列表里能分出哪个是转换出来的。
         String oldName = data.getStringOr("LevelName", "");
@@ -273,10 +280,7 @@ public final class UndefConvert {
                 : oldName + " · " + (suffix == null ? "" : suffix);
         data.putString("LevelName", newName.trim());
 
-        // 刷怪打开。
-        CompoundTag rules = data.getCompoundOrEmpty("GameRules");
-        rules.putString("doMobSpawning", "true");
-        data.put("GameRules", rules);
+        enableSpawning(dst, data);
 
         // 再把「永久飞行」收回去。
         Optional<CompoundTag> player = data.getCompound("Player");
@@ -292,13 +296,40 @@ public final class UndefConvert {
         root.put("Data", data);
         NbtIo.writeCompressed(root, levelDat);
 
-        String check = overworldType(readLevel(levelDat));
+        String check = overworldType(settingsRoot(dst));
         if (check.isBlank() || check.startsWith("mod_133be628:")) {
             throw new IOException("写好的存档里主世界类型还是 " + check);
         }
     }
 
-    /** 写回去之前先自己检查一遍：种子在、三个维度都在、每个维度都有类型和生成器 */
+    private static CompoundTag freshSettings(CompoundTag old, Target target) throws IOException {
+        CompoundTag fresh = new CompoundTag();
+        fresh.putLong("seed", old.getLongOr("seed", 0L));
+        fresh.putBoolean("generate_structures",
+                old.getBooleanOr("generate_structures", old.getBooleanOr("generate_features", true)));
+        fresh.putBoolean("bonus_chest", old.getBooleanOr("bonus_chest", false));
+        fresh.put("dimensions", presetDimensions(target));
+        checkSettings(fresh);
+        return fresh;
+    }
+
+    private static void enableSpawning(Path dst, CompoundTag data) throws IOException {
+        Path file = dst.resolve(GAME_RULES_PATH);
+        if (!Files.isRegularFile(file)) {
+            CompoundTag rules = data.getCompoundOrEmpty("GameRules");
+            rules.putString("doMobSpawning", "true");
+            data.put("GameRules", rules);
+            return;
+        }
+        CompoundTag rules = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        CompoundTag values = rules.getCompoundOrEmpty("data");
+        // 26.x 把 doMobSpawning 拆成了「生物」和「敌对生物」两条。
+        values.putBoolean("minecraft:spawn_mobs", true);
+        values.putBoolean("minecraft:spawn_monsters", true);
+        rules.put("data", values);
+        NbtIo.writeCompressed(rules, file);
+    }
+
     private static void checkSettings(CompoundTag settings) throws IOException {
         if (!settings.contains("seed")) {
             throw new IOException("新世界设置里没有种子");
@@ -317,7 +348,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 把世界出生点挪到玩家存档里的位置：他原来站的地方肯定是实的 */
     private static void moveSpawnToPlayer(CompoundTag data, CompoundTag player, int[] newRange,
                                           Integer surfaceY) {
         try {
@@ -348,7 +378,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 玩家该站的高度：在新世界范围内就不动，太低就抬到脚下那列地表，没数据就放世界顶上。 */
     private static double standY(int newMinY, int newHeight, double oldY, Integer surfaceY) {
         int top = newMinY + newHeight - 1;
         int floor = newMinY + 1;
@@ -362,7 +391,6 @@ public final class UndefConvert {
         return Math.max(floor, Math.min(top - 1, surfaceY));
     }
 
-    /** 世界出生点也可能落在世界底部（无定义的底在 -2032），原版世界里没这个高度，复活会掉虚空。 */
     private static void fixSpawnPoint(CompoundTag data, int[] newRange, Integer surfaceY) {
         try {
             Optional<LevelData.RespawnData> spawn =
@@ -383,7 +411,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 收回「永久飞行」：生存/冒险模式的玩家飞行能力关掉，创造和旁观本来就该能飞 */
     private static void sanitizeAbilities(CompoundTag playerData) {
         int gameMode = playerData.getIntOr("playerGameType", 0);
         if (gameMode == 1 || gameMode == 3) {
@@ -411,7 +438,8 @@ public final class UndefConvert {
         for (Path file : files) {
             try {
                 CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-                CompoundTag data = root.getCompoundOrEmpty("Data");
+                Optional<CompoundTag> wrapped = root.getCompound("Data");
+                CompoundTag data = wrapped.orElse(root);
                 if (data.isEmpty()) {
                     continue;
                 }
@@ -419,7 +447,9 @@ public final class UndefConvert {
                 if (newRange != null) {
                     liftPlayer(data, newRange, surfaceY);
                 }
-                root.put("Data", data);
+                if (wrapped.isPresent()) {
+                    root.put("Data", data);
+                }
                 NbtIo.writeCompressed(root, file);
             } catch (Throwable t) {
                 UndefMod.LOGGER.warn("改写玩家数据 {} 失败（不影响打开）：{}",
@@ -428,7 +458,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 玩家数据里的 Pos：出了新世界高度范围就抬到地面上 */
     private static void liftPlayer(CompoundTag data, int[] newRange, Integer surfaceY) {
         try {
             ListTag pos = data.getList("Pos").orElse(null);
@@ -517,7 +546,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 直接从游戏自带的数据文件读 json */
     private static JsonObject readJsonFromClasspath(String namespace, String path) {
         String full = "/data/" + namespace + "/" + path;
         try (InputStream in = WorldPresets.class.getResourceAsStream(full)) {
@@ -531,7 +559,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 读某个维度类型的高度范围：[min_y, height]，读不到返回 null */
     private static int[] dimensionTypeRange(String dimensionTypeId) {
         try {
             Identifier id = Identifier.tryParse(dimensionTypeId == null ? "" : dimensionTypeId);
@@ -551,7 +578,6 @@ public final class UndefConvert {
         }
     }
 
-    /** JSON 转 NBT：世界预设里只有对象、数组、字符串、数字和布尔，够用 */
     private static Tag toNbt(JsonElement element) throws IOException {
         if (element == null || element.isJsonNull()) {
             return StringTag.valueOf("");

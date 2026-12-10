@@ -18,7 +18,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
-/** 自然刷怪开关：默认关闭，管理员用 /undef spawn true 打开 */
 @Mixin(NaturalSpawner.class)
 public abstract class SpawnHelperMixin {
     @Inject(method = "spawnForChunk", at = @At("HEAD"), cancellable = true)

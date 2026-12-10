@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.permissions.Permissions;
 import org.lwjgl.glfw.GLFW;
 
-/** 客户端：按 L 弹出种子输入框，并接收服务器同步的设置 */
 public final class UndefClient implements ClientModInitializer {
     private static KeyMapping openSeedDialog;
 
@@ -47,7 +46,6 @@ public final class UndefClient implements ClientModInitializer {
         });
     }
 
-    /** 无定义世界本来就能用，普通世界要先 /undef unlock */
     private static boolean inUndefinedWorld(Minecraft client) {
         if (client.level == null) {
             return false;
@@ -57,7 +55,6 @@ public final class UndefClient implements ClientModInitializer {
                 .orElse(false);
     }
 
-    /** 客户端判断自己是不是管理员 */
     private static boolean canManage(Minecraft client) {
         if (client.hasSingleplayerServer()) {
             return true;

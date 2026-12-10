@@ -64,13 +64,10 @@ public final class UndefPostGen {
             "villages", "strongholds", "woodland_mansions", "ancient_cities",
             "ocean_monuments", "mineshafts", "trial_chambers", "nether_complexes");
 
-    /** 正在跑的后处理任务，键和地形生成一样：玩家 UUID，或者命令方块的固定 UUID */
     private static final Map<UUID, Task> TASKS = new ConcurrentHashMap<>();
 
-    /** 哪些区块的哪一类已经重生成过 */
     private static final Map<ResourceKey<Level>, Map<Long, Set<Integer>>> REGEN_DONE = new ConcurrentHashMap<>();
 
-    /** 地形重新生成后调用：这个区块的内容整个换了，以前的「已重生成」记录作废 */
     static void forgetChunk(ResourceKey<Level> world, ChunkPos pos) {
         Map<Long, Set<Integer>> perWorld = REGEN_DONE.get(world);
         if (perWorld != null) {
@@ -86,7 +83,6 @@ public final class UndefPostGen {
         });
     }
 
-    /** 结构范围 */
     public enum StructureMode {
         SMALL("small", "screen.mod_133be628.structure_small"),
         ALL("all", "screen.mod_133be628.structure_all");
@@ -117,7 +113,6 @@ public final class UndefPostGen {
         }
     }
 
-    /** 重生成的内容 */
     public enum RegenMode {
         VEGETAL("vegetal", "screen.mod_133be628.regen_vegetal", GenerationStep.Decoration.VEGETAL_DECORATION),
         ORES("ores", "screen.mod_133be628.regen_ores", GenerationStep.Decoration.UNDERGROUND_ORES),
@@ -172,23 +167,17 @@ public final class UndefPostGen {
         final int total;
         final long seed;
         final UndefChunks.Setup setup;
-        /** 结构任务用：过滤后的结构集、以及它们包含的结构（用于从注册表流里筛） */
         final List<Holder<StructureSet>> structureSets;
         final Set<Structure> allowedStructures;
-        /** 结构任务用：区块 → 会覆盖到它的结构起点。第一遍算完，第二遍照着放 */
         final Map<Long, Map<Structure, StructureStart>> starts = new java.util.HashMap<>();
 
         final Map<Integer, List<Structure>> structuresByStep;
-        /** 结构起点计算器比较贵，一个任务只建一次 */
         ChunkGeneratorStructureState placementCalculator;
-        /** 0 = 算结构起点，1 = 放结构 */
         int phase;
-        /** 开跑前扫过一遍周边没有（只写日志，不影响放置） */
         boolean scanned;
         int done;
         int found;
         int placed;
-        /** 因为之前已经重生成过而跳过的区块数 */
         int skipped;
 
         Task(Kind kind, ServerLevel world, CommandSourceStack source, ServerPlayer player,
@@ -218,7 +207,6 @@ public final class UndefPostGen {
             }
         }
 
-        /** 结构起点计算器只在第一次用到时建，之后整个任务共用 */
         ChunkGeneratorStructureState placementCalculator() {
             if (placementCalculator == null) {
                 Registry<StructureSet> registry = world.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET);
@@ -245,7 +233,6 @@ public final class UndefPostGen {
         return UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    /** 生成遗迹：在已生成的地形上补结构 */
     public static int generateStructures(CommandSourceStack source, StructureMode mode) {
         ServerLevel world = source.getLevel();
         if (!checkUsable(source, world)) {
@@ -283,7 +270,6 @@ public final class UndefPostGen {
         return 1;
     }
 
-    /** 重生成：重跑某一类 feature */
     public static int regenerate(CommandSourceStack source, RegenMode mode) {
         ServerLevel world = source.getLevel();
         if (!checkUsable(source, world)) {
@@ -340,7 +326,6 @@ public final class UndefPostGen {
         }
     }
 
-    /** 本模组实际生成过的区块；没有就返回空表（不在原始虚空里瞎放东西） */
     private static List<ChunkPos> placedChunks(ServerLevel world) {
         Map<Long, int[]> placed = UndefChunks.LAST_PLACED.get(world.dimension());
         if (placed == null || placed.isEmpty()) {
@@ -373,7 +358,6 @@ public final class UndefPostGen {
         return result;
     }
 
-    /** 从结构集里收集实际用到的 Structure，放置时按它过滤注册表流 */
     private static Set<Structure> collectStructures(List<Holder<StructureSet>> sets) {
         Set<Structure> allowed = new HashSet<>();
         for (Holder<StructureSet> entry : sets) {
@@ -474,16 +458,12 @@ public final class UndefPostGen {
                 task.done, shownTotal, task.kind == Kind.STRUCTURE ? "遗迹" : "重生成"), true);
     }
 
-    /** 结构扫描向外扩几个区块 */
     private static final int SCAN_PAD = 3;
 
-    /** 扫描区块数上限：区域太大的时候只报个数，别在主线程上算太久 */
     private static final int SCAN_LIMIT = 20000;
 
-    /** 日志里最多列这么多个起点，再多就折断，免得刷屏 */
     private static final int SCAN_DETAIL_LIMIT = 16;
 
-    /** 只扫描不放置：向外多扫 3 个区块，数一数这一带有几个结构起点，只写日志。 */
     private static void scanNeighborhood(Task task) {
         int minX = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE;
@@ -555,7 +535,6 @@ public final class UndefPostGen {
         }
     }
 
-    /** 这个起点真去算的时候能不能出内容（群系不对、位置不对的话起点是空的） */
     private static boolean hasContent(Task task, Holder<StructureSet> set, int cx, int cz) {
         if (!(task.setup.generator() instanceof NoiseBasedChunkGenerator generator)) {
             return false;
@@ -579,7 +558,6 @@ public final class UndefPostGen {
         return false;
     }
 
-    /** 第一遍：算出这个区块自己的结构起点，并把每个起点「登记」到它实际覆盖到的所有区块上 */
     private static int computeStarts(Task task, ChunkPos pos) {
         ServerLevel world = task.world;
         if (task.setup.generator() instanceof NoiseBasedChunkGenerator generator) {
@@ -608,7 +586,6 @@ public final class UndefPostGen {
         return 0;
     }
 
-    /** 把起点登记到它覆盖到的每个区块上，放置那遍就不用再回头找 */
     private static void register(Task task, ChunkPos origin, Structure structure, StructureStart start) {
         BoundingBox box = start.getBoundingBox();
         int minX = Math.max(box.minX() >> 4, origin.x() - 16);
@@ -623,7 +600,6 @@ public final class UndefPostGen {
         }
     }
 
-    /** 第二遍：把覆盖到当前区块的起点放下来 */
     private static int placeAt(Task task, ChunkPos pos) {
         Map<Structure, StructureStart> here = task.starts.get(pos.pack());
         if (here == null || here.isEmpty()) {
@@ -683,7 +659,6 @@ public final class UndefPostGen {
         return runFeatureStep(world, chunk, generator, task.setup, task.regenMode.step(), task.seed);
     }
 
-    /** 只跑指定 generation step 的原版 feature */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static int runFeatureStep(ServerLevel world, LevelChunk chunk, NoiseBasedChunkGenerator generator,
                                       UndefChunks.Setup setup, GenerationStep.Decoration step, long seed) {
@@ -765,11 +740,9 @@ public final class UndefPostGen {
         return placed;
     }
 
-    /** 某个区块跑 feature 之前的方块快照 */
     private record SectionSnapshot(LevelChunk chunk, PalettedContainer<BlockState>[] containers) {
     }
 
-    /** 给目标区块和它已经加载的邻居拍一份方块快照 */
     private static List<SectionSnapshot> snapshotAround(ServerLevel world, ChunkPos center) {
         List<SectionSnapshot> snapshots = new ArrayList<>(9);
         for (int dx = -1; dx <= 1; dx++) {
@@ -793,7 +766,6 @@ public final class UndefPostGen {
         return snapshots;
     }
 
-    /** 把快照之后被改过的方块按正常路径重写一遍 */
     private static void syncChanges(ServerLevel world, List<SectionSnapshot> snapshots) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (SectionSnapshot snapshot : snapshots) {

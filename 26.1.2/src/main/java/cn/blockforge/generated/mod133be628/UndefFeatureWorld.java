@@ -60,13 +60,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-/** 一个「假的迷你世界」，只包着后台那个临时区块 */
 final class UndefFeatureWorld implements WorldGenLevel {
     private final ProtoChunk chunk;
     private final ChunkPos pos;
-    /** 造「旁边那一格的空壳」要用；和主区块用同一套调色板工厂 */
     private final PalettedContainerFactory palettes;
-    /** 旁边各格各自的空壳（键是区块坐标），写进去的方块最后不用 */
     private final Map<Long, ProtoChunk> neighbours = new HashMap<>();
     private final long seed;
     private final RegistryAccess registries;
@@ -81,9 +78,7 @@ final class UndefFeatureWorld implements WorldGenLevel {
     private final LevelHeightAccessor view;
 
     private int[] columnTops;
-    /** 假的难度实例：装饰阶段偶尔会问，给个和平难度就够 */
     private final DifficultyInstance difficulty;
-    /** 假的 ticks 序号，只增不减 */
     private long subTickCount;
 
     private final LevelLightEngine lightEngine;
@@ -125,7 +120,6 @@ final class UndefFeatureWorld implements WorldGenLevel {
         };
     }
 
-    /** 给「亮处/暗处」类 feature 一个够用的亮度 */
     private int approxBrightness(BlockPos pos, int skyDampen) {
         if (!inChunk(pos)) {
             return Math.max(0, 15 - skyDampen);
@@ -192,7 +186,6 @@ final class UndefFeatureWorld implements WorldGenLevel {
         return state.test(getFluidState(pos));
     }
 
-    /** 原版写方块之前会先问一句「这里能写吗」。这里就问「在不在这一个区块里」： */
     public boolean isValidForSetBlock(BlockPos pos) {
         return inChunk(pos);
     }
@@ -208,7 +201,6 @@ final class UndefFeatureWorld implements WorldGenLevel {
         return pos.atY(getHeight(type, pos.getX(), pos.getZ()));
     }
 
-    /** 装饰开始前把量好的每列地表高度交进来 */
     void setColumnTops(int[] tops) {
         if (tops != null && tops.length == 256) {
             this.columnTops = tops;
@@ -429,7 +421,6 @@ final class UndefFeatureWorld implements WorldGenLevel {
         return this.difficulty;
     }
 
-    /** 只认这一个临时区块的坐标；区块外一律当空气，和原版「区块没加载」时的表现一致 */
     private boolean inChunk(BlockPos pos) {
         return (pos.getX() >> 4) == this.pos.x()
                 && (pos.getZ() >> 4) == this.pos.z()

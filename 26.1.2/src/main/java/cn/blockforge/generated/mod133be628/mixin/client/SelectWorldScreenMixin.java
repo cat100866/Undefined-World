@@ -21,7 +21,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Consumer;
 
-/** 在「选择世界」界面底下加一个「转换世界」按钮 */
 @Mixin(SelectWorldScreen.class)
 public abstract class SelectWorldScreenMixin {
     @Shadow
@@ -66,7 +65,6 @@ public abstract class SelectWorldScreenMixin {
         }
     }
 
-    /** 原版的「选中了哪个存档」回调：顺手把按钮的显示/可用状态更新一下 */
     @Inject(method = "updateButtonStatus", at = @At("TAIL"))
     private void undef$onWorldSelected(LevelSummary summary, CallbackInfo info) {
         this.undef$selected = summary;
