@@ -1290,6 +1290,10 @@ public final class UndefChunks {
         }
         for (Job job : JOBS.values()) {
             step(server, job);
+            if (job.phase == Phase.CLEARING || job.phase == Phase.PLACING
+                    || job.phase == Phase.DECORATING) {
+                dropTicks(job.world, job.pos);
+            }
         }
     }
 
@@ -1430,15 +1434,15 @@ public final class UndefChunks {
             }
             job.clearY++;
         }
-        dropTicks(world, job.pos);
         job.yCursor = job.sourceBottom;
         job.phase = Phase.PLACING;
     }
 
-    /** 刚放下去的方块会给自己排计划刻，水就是这么一路流进虚空的。整列做完清一次 */
+    /** 水放下去会给自己排计划刻，一跑起来就流走了。趁它还没跑，每 tick 清一次 */
     private static void dropTicks(ServerWorld world, ChunkPos pos) {
-        BlockBox column = new BlockBox(pos.getStartX(), world.getBottomY(), pos.getStartZ(),
-                pos.getEndX(), world.getTopYInclusive(), pos.getEndZ());
+        // 多清一圈：水会试着往隔壁区块渗，刻排在那里就清不到了。
+        BlockBox column = new BlockBox(pos.getStartX() - 1, world.getBottomY(), pos.getStartZ() - 1,
+                pos.getEndX() + 1, world.getTopYInclusive(), pos.getEndZ() + 1);
         world.getBlockTickScheduler().clearNextTicks(column);
         world.getFluidTickScheduler().clearNextTicks(column);
     }
@@ -1488,7 +1492,6 @@ public final class UndefChunks {
             job.yCursor++;
         }
         fillFloor(world, job.pos);
-        dropTicks(world, job.pos);
         job.phase = Phase.DECORATING;
     }
 
