@@ -16,12 +16,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** 按 L 弹出的地形生成窗口：种子、世界类型、群系、范围、坐标。 */
 public final class UndefSeedScreen extends Screen {
     private static final int TEXT_WHITE = argb(0xFFFFFF);
     private static final int TEXT_GRAY = argb(0xB0B0B0);
 
-    /** 把 6 位的 RRGGBB 补成不透明的 ARGB（自动加上 FF 透明度） */
     private static int argb(int rgb) {
         return 0xFF000000 | (rgb & 0xFFFFFF);
     }
@@ -36,36 +34,28 @@ public final class UndefSeedScreen extends Screen {
     private ButtonWidget regenModeButton;
     private String worldId = UndefTerrainOptions.WorldKind.OVERWORLD.id();
     private String biomeId = UndefTerrainOptions.AUTO_BIOME;
-    /** 生成范围：1 = 1×1，3 = 3×3，9 = 9×9（一块一块地生成） */
     private String rangeId = "1";
 
     private String coordId = "vanilla";
-    /** 生成内容：完整版（连植被、矿物、湖泊）/ 精简版（只要地形和群系） */
     private UndefTerrainOptions.Detail detail = UndefTerrainOptions.Detail.FULL;
-    /** 结构范围：小型结构 / 所有结构 */
     private UndefPostGen.StructureMode structureMode = UndefPostGen.StructureMode.SMALL;
-    /** 重生成内容：植被 / 矿物 / 湖泊 */
     private UndefPostGen.RegenMode regenMode = UndefPostGen.RegenMode.VEGETAL;
-    /** 记住已经输入的种子：去挑世界/群系再回来时，输入框会被重建，得把字补回去 */
     private String seedText = "";
 
     public UndefSeedScreen() {
         super(Text.translatable("screen.mod_133be628.seed_title"));
     }
 
-    /** 这个世界类型用不用得上种子：无定义（虚空）只有一层基岩，用不上 */
     private boolean needsSeed() {
         return !UndefTerrainOptions.WorldKind.UNDEFINED.id().equals(worldId);
     }
 
-    /** 界面一共九行；屏幕矮的时候把行距收紧，最后一行也不会掉出屏幕 */
     private static final int ROWS = 9;
 
     private int rowHeight() {
         return this.height >= ROWS * 22 + 34 ? 22 : 18;
     }
 
-    /** 第一行的纵坐标：整块内容竖直居中，上面留出标题的位置 */
     private int layoutTop() {
         return Math.max(6, this.height / 2 - ROWS * rowHeight() / 2 + 10);
     }
@@ -195,7 +185,6 @@ public final class UndefSeedScreen extends Screen {
                 Text.translatable(regenMode.translationKey()));
     }
 
-    /** 1 / 3 / 9 换算成界面上的名字 */
     private static Text rangeName(String id) {
         return Text.literal("3".equals(id) ? "3×3" : "9".equals(id) ? "9×9" : "1×1");
     }
@@ -346,7 +335,6 @@ public final class UndefSeedScreen extends Screen {
         send("regen", regenMode.id());
     }
 
-    /** 三个按钮共用这一个发送逻辑：action 决定服务器干什么 */
     private void send(String action, String mode) {
         if (this.client == null) {
             return;

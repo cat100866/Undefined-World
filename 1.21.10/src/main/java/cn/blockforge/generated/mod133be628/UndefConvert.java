@@ -33,15 +33,12 @@ import java.util.Optional;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 
-/** 「转换世界」：把一个「无定义」存档复制成一个普通的原版存档 */
 public final class UndefConvert {
-    /** 本模组的「无定义」维度类型 id，level.dat 里就是靠它认出这个存档的 */
     public static final String DIMENSION_TYPE_ID = "mod_133be628:undefined";
 
     private UndefConvert() {
     }
 
-    /** 能转换成的原版世界类型 */
     public enum Target {
         NORMAL("normal"),
         FLAT("flat"),
@@ -74,7 +71,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 转换结果：新存档的文件夹名，以及新旧两个世界的高度范围（用来告诉玩家哪里被截断了） */
     public record Result(String folder, int oldMinY, int oldHeight, int newMinY, int newHeight) {
         public boolean truncated() {
             if (this.oldMinY == Integer.MIN_VALUE || this.newMinY == Integer.MIN_VALUE) {
@@ -84,7 +80,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 存档目录：客户端里就是 &lt;游戏目录&gt;/saves */
     public static Path savesDirectory() {
         return MinecraftClient.getInstance().getLevelStorage().getSavesDirectory();
     }
@@ -105,7 +100,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 开始转换。这个方法会做文件读写，别放在主线程上跑 */
     public static Result convert(String saveName, Target target, String suffix, IntConsumer progress)
             throws IOException {
         Path saves = savesDirectory();
@@ -166,7 +160,6 @@ public final class UndefConvert {
                 newRange == null ? Integer.MIN_VALUE : newRange[1]);
     }
 
-    /** 删掉一棵目录树（只在转换失败、清理自己的半截副本时用） */
     private static void deleteTree(Path dir) {
         if (!Files.exists(dir)) {
             return;
@@ -198,7 +191,6 @@ public final class UndefConvert {
         return overworld.getString("type", "");
     }
 
-    /** 整个存档复制一份，跳过原版自己也跳的那几个临时文件 */
     private static void copyTree(Path src, Path dst, IntConsumer progress) throws IOException {
         List<Path> files;
         try (Stream<Path> walk = Files.walk(src)) {
@@ -229,7 +221,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 新存档的文件夹名：原来的名字 + 世界类型，重名就加编号 */
     private static String uniqueFolder(Path saves, String base, Target target) {
         String clean = base == null ? "" : base.replaceAll("[^a-zA-Z0-9_\\-]", "_");
         if (clean.isBlank()) {
@@ -248,7 +239,6 @@ public final class UndefConvert {
         return name;
     }
 
-    /** 把新存档的 level.dat 改成原版世界类型 */
     private static void rewriteLevel(Path dst, Target target, String suffix, int[] newRange,
                                      Integer surfaceY) throws IOException {
         Path levelDat = dst.resolve("level.dat");
@@ -298,7 +288,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 写回去之前先自己检查一遍：种子在、三个维度都在、每个维度都有类型和生成器 */
     private static void checkSettings(NbtCompound settings) throws IOException {
         if (!settings.contains("seed")) {
             throw new IOException("新世界设置里没有种子");
@@ -317,7 +306,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 把世界出生点挪到玩家存档里的位置：他原来站的地方肯定是实的 */
     private static void moveSpawnToPlayer(NbtCompound data, NbtCompound player, int[] newRange,
                                           Integer surfaceY) {
         try {
@@ -348,7 +336,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 玩家该站的高度：在新世界范围内就不动，太低就抬到脚下那列地表，没数据就放世界顶上。 */
     private static double standY(int newMinY, int newHeight, double oldY, Integer surfaceY) {
         int top = newMinY + newHeight - 1;
         int floor = newMinY + 1;
@@ -362,7 +349,6 @@ public final class UndefConvert {
         return Math.max(floor, Math.min(top - 1, surfaceY));
     }
 
-    /** 世界出生点也可能落在世界底部（无定义的底在 -2032），原版世界里没这个高度，复活会掉虚空。 */
     private static void fixSpawnPoint(NbtCompound data, int[] newRange, Integer surfaceY) {
         try {
             Optional<WorldProperties.SpawnPoint> spawn =
@@ -383,7 +369,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 收回「永久飞行」：生存/冒险模式的玩家飞行能力关掉，创造和旁观本来就该能飞 */
     private static void sanitizeAbilities(NbtCompound playerData) {
         int gameMode = playerData.getInt("playerGameType", 0);
         if (gameMode == 1 || gameMode == 3) {
@@ -428,7 +413,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 玩家数据里的 Pos：出了新世界高度范围就抬到地面上 */
     private static void liftPlayer(NbtCompound data, int[] newRange, Integer surfaceY) {
         try {
             NbtList pos = data.getList("Pos").orElse(null);
@@ -517,7 +501,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 直接从游戏自带的数据文件读 json */
     private static JsonObject readJsonFromClasspath(String namespace, String path) {
         String full = "/data/" + namespace + "/" + path;
         try (InputStream in = WorldPresets.class.getResourceAsStream(full)) {
@@ -531,7 +514,6 @@ public final class UndefConvert {
         }
     }
 
-    /** 读某个维度类型的高度范围：[min_y, height]，读不到返回 null */
     private static int[] dimensionTypeRange(String dimensionTypeId) {
         try {
             Identifier id = Identifier.tryParse(dimensionTypeId == null ? "" : dimensionTypeId);
@@ -551,7 +533,6 @@ public final class UndefConvert {
         }
     }
 
-    /** JSON 转 NBT：世界预设里只有对象、数组、字符串、数字和布尔，够用 */
     private static NbtElement toNbt(JsonElement element) throws IOException {
         if (element == null || element.isJsonNull()) {
             return NbtString.of("");

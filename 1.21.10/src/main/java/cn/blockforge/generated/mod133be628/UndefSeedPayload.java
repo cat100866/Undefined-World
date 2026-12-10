@@ -5,7 +5,6 @@ import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.network.packet.CustomPayload;
 
-/** 客户端 → 服务器：地形生成面板上的三个按钮共用这一个包 */
 public record UndefSeedPayload(String seed, String world, String biome, String range, String coords,
                                String action, String mode, String detail) implements CustomPayload {
     public static final CustomPayload.Id<UndefSeedPayload> ID =

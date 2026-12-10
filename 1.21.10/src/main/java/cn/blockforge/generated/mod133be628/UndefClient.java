@@ -9,7 +9,6 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-/** 客户端：按 L 弹出种子输入框，并接收服务器同步的设置 */
 public final class UndefClient implements ClientModInitializer {
     private static KeyBinding openSeedDialog;
 
@@ -46,7 +45,6 @@ public final class UndefClient implements ClientModInitializer {
         });
     }
 
-    /** 无定义世界本来就能用，普通世界要先 /undef unlock */
     private static boolean inUndefinedWorld(MinecraftClient client) {
         if (client.world == null) {
             return false;
@@ -56,7 +54,6 @@ public final class UndefClient implements ClientModInitializer {
                 .orElse(false);
     }
 
-    /** 客户端判断自己是不是管理员 */
     private static boolean canManage(MinecraftClient client) {
         if (client.isIntegratedServerRunning()) {
             return true;

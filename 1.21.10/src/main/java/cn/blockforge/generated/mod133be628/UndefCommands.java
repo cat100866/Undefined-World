@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
-/** 管理员命令： */
 public final class UndefCommands {
     private UndefCommands() {
     }
@@ -106,7 +105,6 @@ public final class UndefCommands {
         });
     }
 
-    /** 命令入口：玩家敲的按玩家位置算，命令方块/控制台按命令源的位置算 */
     private static int generate(CommandContext<ServerCommandSource> context, String seed, String world, String biome) {
         return generate(context, seed, world, biome, UndefTerrainOptions.Detail.FULL.id());
     }
@@ -208,7 +206,6 @@ public final class UndefCommands {
         return 1;
     }
 
-    /** 只有真开着作弊的人能改这个开关，普通单人档的主人也不行 */
     private static int setUnlocked(ServerCommandSource source, boolean unlocked) {
         if (!UndefAccess.hasCheats(source)) {
             source.sendError(Text.translatable("message.mod_133be628.need_cheats"));

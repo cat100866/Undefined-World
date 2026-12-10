@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 零重力：在「无定义」世界把每个实体的重力乘上系数（默认 0） */
 @Mixin(Entity.class)
 public abstract class EntityGravityMixin {
     @Inject(method = "getFinalGravity", at = @At("RETURN"), cancellable = true)

@@ -24,11 +24,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** 把「无定义」世界里的区块数据，改写成普通原版世界能读的样子 */
 final class UndefChunkFix {
     private static final Pattern REGION_NAME = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 
-    /** 每个区块里一列有几个高度值（16 × 16） */
     private static final int COLUMNS = 256;
 
     record Outcome(int chunks, Integer surfaceY) {
@@ -38,7 +36,6 @@ final class UndefChunkFix {
     private UndefChunkFix() {
     }
 
-    /** 改写存档里主世界的所有区块文件 */
     static Outcome rewrite(Path saveDir, int oldMinY, int oldHeight, int newMinY, int newHeight,
                            int playerX, int playerZ, IntConsumer progress) throws IOException {
         if (oldMinY == Integer.MIN_VALUE || newMinY == Integer.MIN_VALUE) {
@@ -129,7 +126,6 @@ final class UndefChunkFix {
         return new Outcome(total, surfaceY);
     }
 
-    /** 全是空气、也没留下方块实体和计划刻：这种区块留着会挡住新世界的地形生成 */
     private static boolean isEmpty(NbtCompound root) {
         NbtCompound data = root.getCompound("Level").orElse(root);
         for (NbtElement element : data.getListOrEmpty("sections")) {
@@ -285,7 +281,6 @@ final class UndefChunkFix {
         data.put("PostProcessing", fixed);
     }
 
-    /** 列表里每项都有 y 坐标（方块实体、计划刻），y 出了新世界的丢掉 */
     private static void filterByY(NbtCompound data, String key, int minY, int maxY) {
         Optional<NbtList> optional = data.getList(key);
         if (optional.isEmpty()) {
@@ -304,7 +299,6 @@ final class UndefChunkFix {
         data.put(key, fixed);
     }
 
-    /** 实体用 Pos 列表里的 y */
     private static void filterEntities(NbtCompound data, int minY, int maxY) {
         Optional<NbtList> optional = data.getList("entities");
         if (optional.isEmpty()) {
@@ -327,7 +321,6 @@ final class UndefChunkFix {
         data.put("entities", fixed);
     }
 
-    /** 存一个高度要几位：原版是 ceil(log2(高度 + 1)) */
     private static int bitsFor(int height) {
         int bits = 0;
         while ((1 << bits) <= height) {

@@ -62,13 +62,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/** 一个「假的迷你世界」，只包着后台那个临时区块 */
 final class UndefFeatureWorld implements StructureWorldAccess {
     private final ProtoChunk chunk;
     private final ChunkPos pos;
-    /** 造「旁边那一格的空壳」要用；和主区块用同一套调色板工厂 */
     private final PalettesFactory palettes;
-    /** 旁边各格各自的空壳（键是区块坐标），写进去的方块最后不用 */
     private final Map<Long, ProtoChunk> neighbours = new HashMap<>();
     private final long seed;
     private final DynamicRegistryManager registries;
@@ -157,7 +154,6 @@ final class UndefFeatureWorld implements StructureWorldAccess {
         return this.columnTops[((z & 15) << 4) | (x & 15)] + 1;
     }
 
-    /** 装饰开始前把量好的每列地表高度交进来 */
     void setColumnTops(int[] tops) {
         if (tops != null && tops.length == 256) {
             this.columnTops = tops;
@@ -399,7 +395,6 @@ final class UndefFeatureWorld implements StructureWorldAccess {
         return new OrderedTick<>(type, pos, 0L, TickPriority.NORMAL, 0L);
     }
 
-    /** 只认这一个临时区块的坐标；区块外一律当空气，和原版「区块没加载」时的表现一致 */
     private boolean inChunk(BlockPos pos) {
         return (pos.getX() >> 4) == this.pos.x
                 && (pos.getZ() >> 4) == this.pos.z

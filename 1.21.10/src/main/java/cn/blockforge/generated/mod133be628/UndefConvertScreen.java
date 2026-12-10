@@ -9,16 +9,13 @@ import net.minecraft.text.Text;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 「转换世界」面板：选一个原版世界类型，把这个「无定义」存档复制成普通存档 */
 public final class UndefConvertScreen extends Screen {
     private static final int TEXT_WHITE = 0xFFFFFFFF;
     private static final int TEXT_GRAY = 0xFFB0B0B0;
     private static final int TEXT_RED = 0xFFFF7070;
     private static final int TEXT_GREEN = 0xFF8CFF8C;
 
-    /** 「选择世界」界面的上一层（返回时要用） */
     private final Screen parent;
-    /** 存档文件夹名 */
     private final String saveName;
 
     private UndefConvert.Target target = UndefConvert.Target.NORMAL;
@@ -205,7 +202,6 @@ public final class UndefConvertScreen extends Screen {
         return false;
     }
 
-    /** 转换中不让直接关掉，免得玩家以为没在干活 */
     @Override
     public void close() {
         if (this.running) {

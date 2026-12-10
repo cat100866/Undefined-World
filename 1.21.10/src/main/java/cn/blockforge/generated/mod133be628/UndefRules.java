@@ -13,7 +13,6 @@ import net.minecraft.util.math.GlobalPos;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProperties;
 
-/** 世界规则：只作用于「无定义」维度类型的主世界 */
 public final class UndefRules {
     private UndefRules() {
     }
@@ -54,7 +53,6 @@ public final class UndefRules {
         ServerTickEvents.END_WORLD_TICK.register(UndefRules::tickWorld);
     }
 
-    /** 按设置调这个玩家的飞行 */
     public static void applyFlightRule(ServerPlayerEntity player, boolean startFlying) {
         if (player.isSpectator()) {
             return;
@@ -81,12 +79,10 @@ public final class UndefRules {
         }
     }
 
-    /** 这个维度是不是「无定义」类型（不看维度名，只看维度类型） */
     public static boolean isUndefinedWorld(World world) {
         return world != null && world.getDimensionEntry().matchesKey(UndefMod.DIMENSION_TYPE_KEY);
     }
 
-    /** 重力倍率：1.0 表示原版重力，0 表示完全零重力 */
     public static double gravityMultiplier(World world) {
         if (!isUndefinedWorld(world)) {
             return 1.0;

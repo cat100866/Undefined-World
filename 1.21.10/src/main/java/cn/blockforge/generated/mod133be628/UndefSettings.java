@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class UndefSettings {
-    /** 虚空世界统一把出生点放到这个高度 */
     public static final int SPAWN_Y = 96;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -19,9 +18,7 @@ public final class UndefSettings {
 
     private static float gravity = 0.0f;
     private static boolean spawnEnabled = false;
-    /** 无定义世界里的飞行开关（默认开着）。关掉之后连创造模式以外的人都不能飞 */
     private static boolean flyEnabled = true;
-    /** 普通世界要不要放开区块生成。默认关着，得用命令开 */
     private static boolean unlocked = false;
     private static Path file;
 

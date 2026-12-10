@@ -83,75 +83,52 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** 按种子只生成玩家脚下的这一个区块，而且是一个「完整」的区块 */
 public final class UndefChunks {
-    /** 地形顶面放在玩家脚下多少格 */
     private static final int GAP_BELOW_PLAYER = 3;
 
     private static final long TICK_BUDGET_NANOS = 6_000_000L;
-    /** 每处理这么多个方块就看一眼时间，别让一整层 256 个方块一次把 tick 拖过头 */
     private static final int BLOCKS_PER_TIME_CHECK = 64;
-    /** 后台算地形超过这么久就当它卡住了（手机算得慢，给足时间） */
     private static final long COMPUTE_TIMEOUT_NANOS = 75_000_000_000L;
-    /** 「地形 + 洞穴」抄好之后，装饰最多再等这么久 */
     private static final long DECORATE_GRACE_NANOS = 12_000_000_000L;
 
     private static final long STUCK_FEATURE_NANOS = 6_000_000_000L;
-    /** 挖洞穴最多花这么久；超了就先不要洞穴，至少让地形先出来（日志里会记一笔） */
     private static final long CARVE_BUDGET_NANOS = 25_000_000_000L;
-    /** 前面几步已经在算地形上花掉这么多时间了，就跳过装饰，优先保证地形能出来 */
     private static final long FEATURE_BUDGET_START_NANOS = 60_000_000_000L;
-    /** 装饰（树、花草、矿脉）最多花这么久，超了就算停手，地形和已经放好的东西都保留 */
     private static final long DECORATE_BUDGET_NANOS = 30_000_000_000L;
-    /** 单个 feature 超过这么久就单独记一条日志，下次日志里能直接看出是谁慢 */
     private static final long SLOW_FEATURE_NANOS = 2_000_000_000L;
-    /** 整列抄完之后，最底下一层如果不是基岩，就换成基岩，再往上随机嵌几块 */
     private static final int BEDROCK_RAGGED = 3;
-    /** 区块群系补丁要发给周围多少个区块内的玩家（视距内外的都补一下） */
     private static final int BIOME_PACKET_RADIUS = 8;
 
     private static final BlockState AIR = Blocks.AIR.getDefaultState();
     private static final BlockState BEDROCK = Blocks.BEDROCK.getDefaultState();
 
-    /** 算地形用的后台线程池：不用共享的那个（原版区块生成也在用，挤在一起容易互相等） */
     private static final ExecutorService WORKER = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task, "Undef-Terrain");
         thread.setDaemon(true);
         return thread;
     });
 
-    /** 每个玩家最多只有一个正在跑的生成任务 */
     private static final Map<UUID, Job> JOBS = new ConcurrentHashMap<>();
 
-    /** 一批要生成的区块：1×1 就一个，3×3 九个，9×9 八十一个 */
     private static final class Batch {
-        /** 还没生成的区块，按「从上到下、从左到右」的顺序取 */
         final ArrayDeque<ChunkPos> todo = new ArrayDeque<>();
-        /** 这一批一共几块 */
         final int total;
-        /** 已经处理完几块（成功或失败都算） */
         int done;
-        /** 这一批一共贴了多少方块（最后报给玩家看） */
         int placedTotal;
-        /** 连续成功/失败计数：连着几块都不成，就把剩下的停掉，免得一直干耗 */
         int failures;
 
         Batch(int total) {
             this.total = total;
         }
 
-        /** 只有一块的时候沿用以前的说法，不用「第 3 / 9 块」这种 */
         boolean single() {
             return this.total <= 1;
         }
     }
 
-    /** 装饰要用的「feature 索引表」，按世界类型 + 指定群系缓存 */
     private static final Map<String, List<PlacedFeatureIndexer.IndexedFeatures>> INDEXED_FEATURES =
             new ConcurrentHashMap<>();
-    /** 记下每个区块上一次贴到的高度范围，换种子重新生成时好清干净（只在服务器线程用） */
     static final Map<RegistryKey<World>, Map<Long, int[]>> LAST_PLACED = new HashMap<>();
-    /** 每个世界最近一次生成地形用的种子 */
     static final Map<RegistryKey<World>, Long> LAST_SEED = new HashMap<>();
 
     private static int WARM_UP_TICKS = -1;
@@ -171,7 +148,6 @@ public final class UndefChunks {
         });
     }
 
-    /** 进游戏时先在后台把装饰要用的那张表建好 */
     private static void warmUp(MinecraftServer server) {
         WORKER.execute(() -> {
             try {
@@ -189,17 +165,11 @@ public final class UndefChunks {
     }
 
     private enum Phase {
-        /** 后台正在算地形 */
         COMPUTING,
-        /** 算完了，等服务器线程接手 */
         READY,
-        /** 清掉上一版地形 */
         CLEARING,
-        /** 贴新地形 */
         PLACING,
-        /** 补群系、装饰、收尾 */
         DECORATING,
-        /** 失败或取消 */
         DEAD
     }
 
@@ -209,7 +179,6 @@ public final class UndefChunks {
         }
     }
 
-    /** 后台算地形需要的、但只能在服务器线程拿的东西（拿好之后就不再碰世界了） */
     record Setup(UndefTerrainOptions.WorldKind kind, ChunkGenerator generator, NoiseConfig noiseConfig,
                          BiomeSource biomeSource, Registry<Biome> biomeRegistry, HeightLimitView view,
                          DynamicRegistryManager registries, int seaLevel,
@@ -220,27 +189,22 @@ public final class UndefChunks {
     private record Terrain(Column[] columns, String centerBiome, int groundTop, boolean decorated) {
     }
 
-    /** 取一根柱子上某个方块的方块状态：真实区块直接从临时区块读，退路按列采样 */
     private interface ColumnSource {
         BlockState get(int x, int y, int z);
     }
 
-    /** 每列一个取方块的口子（真实区块所有列共用一个临时区块） */
     private interface ColumnSourceFactory {
         ColumnSource create(int localX, int localZ);
     }
 
-    /** 「已经超时、不用再算了」 */
     private static final class Cancelled extends RuntimeException {
         Cancelled() {
             super(null, null, false, false);
         }
     }
 
-    /** 这次生成是谁发起的：玩家（按 L 或敲命令）、命令方块、控制台 */
     private record Origin(UUID key, ServerWorld world, ServerCommandSource source, boolean playerJob,
                           int originX, int originZ, int wantedTop) {
-        /** 发一条消息：玩家走聊天/动作栏，命令方块和控制台走命令反馈 */
         void send(ServerPlayerEntity player, Text text, boolean actionBar) {
             if (this.playerJob && player != null) {
                 player.sendMessage(text, actionBar);
@@ -251,9 +215,7 @@ public final class UndefChunks {
     }
 
     private static final class Job {
-        /** 谁发起的这次生成（世界、命令源、是否玩家任务、起始坐标） */
         final Origin origin;
-        /** 任务号：玩家任务用玩家 UUID，命令方块任务用坐标算出来的固定 UUID */
         final UUID key;
         final ServerWorld world;
         final ChunkPos pos;
@@ -262,48 +224,36 @@ public final class UndefChunks {
         final int wantedTop;
         final UndefTerrainOptions.WorldKind kind;
         final Setup setup;
-        /** 属于哪一批（1×1 也有一个，总数是 1） */
         final Batch batch;
 
         final boolean vanillaCoords;
-        /** 是不是「算太久之后的应急地形」：跳过原版整套流程，直接用采样地形，保证有东西出来 */
         final boolean fallback;
         final long startNanos = System.nanoTime();
 
         // 后台线程写、服务器线程读
         volatile Phase phase = Phase.COMPUTING;
-        /** 现在卡在哪一步（超时的时候写进日志，好知道是地形慢还是洞穴慢） */
         volatile String stage = "准备";
-        /** 装饰阶段正在跑的 feature，超时的时候写进日志。 */
         volatile PlacedFeature currentFeature;
 
         volatile long featureStartedAt;
-        /** 当前这个 feature 卡住的堆栈已经记过日志了没有 */
         volatile boolean slowFeatureLogged;
-        /** 干活的那个后台线程：卡住的时候由服务器线程把它的堆栈抄进日志 */
         volatile Thread workerThread;
-        /** 装饰之前先抄好的「地形 + 洞穴」那一版 */
         volatile Column[] baseColumns;
         volatile String baseBiome = "";
         volatile int baseTop;
         volatile int baseBottom;
         volatile int baseGroundTop;
-        /** 上面这一版是什么时候准备好的（0 表示还没准备） */
         volatile long baseReadyAt;
-        /** 已经改用「地形 + 洞穴」那一版了没有（只在服务器线程读写） */
         boolean baseUsed;
-        /** 超时后由服务器线程置位，后台每一步都看一眼，看到就收手 */
         volatile boolean cancelled;
         volatile String failure;
         volatile Column[] columns;
-        /** 慢的时候提醒过玩家一次了没有 */
         boolean hinted;
         volatile String centerBiome = "";
         volatile int sourceTop;
         volatile int sourceBottom;
         volatile int groundTop;
         volatile boolean decorated;
-        /** 精简版：不跑装饰，植被、矿物、湖泊都不生成 */
         final boolean lite;
 
         // 以下只在服务器线程用
@@ -333,36 +283,30 @@ public final class UndefChunks {
         }
     }
 
-    /** 玩家按 L 走的那条路：默认世界类型 + 自动群系 */
     public static int generate(ServerPlayerEntity player, String seedText) {
         return generate(player, seedText, UndefTerrainOptions.WorldKind.OVERWORLD.id(),
                 UndefTerrainOptions.AUTO_BIOME);
     }
 
-    /** 不带范围和坐标的调用：一块，原版坐标 */
     public static int generate(ServerPlayerEntity player, String seedText, String worldId, String biomeId) {
         return generate(player, seedText, worldId, biomeId, "1", "vanilla",
                 UndefTerrainOptions.Detail.FULL.id());
     }
 
-    /** 玩家按 L 弹窗确认后走这条：范围和坐标也一起带过来 */
     public static int generate(ServerPlayerEntity player, String seedText, String worldId, String biomeId,
                                String rangeId, String coordId, String detailId) {
         return generate(player.getCommandSource(), seedText, worldId, biomeId, rangeId, coordId, detailId);
     }
 
-    /** 命令用的入口（不带范围和坐标）：一块，原版坐标 */
     public static int generate(ServerCommandSource source, String seedText, String worldId, String biomeId) {
         return generate(source, seedText, worldId, biomeId, "1", "vanilla", UndefTerrainOptions.Detail.FULL.id());
     }
 
-    /** 命令用的入口（带世界类型和群系，不带范围）：一块，原版坐标 */
     public static int generate(ServerCommandSource source, String seedText, String worldId, String biomeId,
                                String detailId) {
         return generate(source, seedText, worldId, biomeId, "1", "vanilla", detailId);
     }
 
-    /** 生成范围 1 / 3 / 9 换算成「从中心往外扩几个区块」 */
     private static int radiusOf(String rangeId) {
         if ("3".equals(rangeId)) {
             return 1;
@@ -373,7 +317,6 @@ public final class UndefChunks {
         return 0;
     }
 
-    /** 命令方块/控制台的固定任务号：同一个位置在上一块没铺完之前只排一次队 */
     private static UUID commandJobKey(ServerWorld world, ServerCommandSource source) {
         BlockPos pos = sourcePos(source, world);
         String name = world.getRegistryKey().getValue() + "@"
@@ -381,7 +324,6 @@ public final class UndefChunks {
         return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 命令源所在的位置 */
     static BlockPos sourcePos(ServerCommandSource source, ServerWorld world) {
         try {
             return BlockPos.ofFloored(source.getPosition());
@@ -390,7 +332,6 @@ public final class UndefChunks {
         }
     }
 
-    /** 开干之前回一句话（命令方块也要能在它的输出里看到） */
     private static void reply(ServerCommandSource source, ServerPlayerEntity player, Text text) {
         if (player != null) {
             player.sendMessage(text, false);
@@ -399,14 +340,12 @@ public final class UndefChunks {
         }
     }
 
-    /** 玩家按 L 输入种子（或管理员用命令、命令方块）时调用，一定跑在服务器线程上 */
     public static int generate(ServerCommandSource source, String seedText, String worldId, String biomeId,
                                String rangeId, String coordId) {
         return generate(source, seedText, worldId, biomeId, rangeId, coordId,
                 UndefTerrainOptions.Detail.FULL.id());
     }
 
-    /** 完整入口：多一个「生成内容」（完整版 / 精简版） */
     public static int generate(ServerCommandSource source, String seedText, String worldId, String biomeId,
                                String rangeId, String coordId, String detailId) {
         ServerWorld world = source.getWorld();
@@ -515,7 +454,6 @@ public final class UndefChunks {
         return 1;
     }
 
-    /** 种子可以写数字，也可以写任意文字 */
     public static long parseSeed(String text) {
         String trimmed = text == null ? "" : text.trim();
         OptionalLong parsed = GeneratorOptions.parseSeed(trimmed);
@@ -602,7 +540,6 @@ public final class UndefChunks {
         }
     }
 
-    /** 每一步之间都问一句「还要不要继续算」 */
     private static void checkCancelled(Job job) {
         if (job.cancelled) {
             throw new Cancelled();
@@ -636,7 +573,6 @@ public final class UndefChunks {
         };
     }
 
-    /** 等原版 worker 线程池把一步算完 */
     private static <T> T await(String what, java.util.concurrent.CompletableFuture<T> future) {
         try {
             return future.get(30L, java.util.concurrent.TimeUnit.SECONDS);
@@ -744,7 +680,6 @@ public final class UndefChunks {
         return new Terrain(terrain.columns(), terrain.centerBiome(), groundTop, decorated);
     }
 
-    /** 把「地形 + 洞穴」这一版挂到任务上，并记下时间 */
     private static void publishBase(Job job, Terrain plain, int groundTop) {
         if (plain.columns() == null) {
             return;
@@ -772,7 +707,6 @@ public final class UndefChunks {
                 job.seedText, job.pos);
     }
 
-    /** 取某处方块的群系 */
     private static RegistryEntry<Biome> biomeAt(ProtoChunk chunk, Setup setup, int x, int y, int z) {
         if ((x >> 4) == chunk.getPos().x && (z >> 4) == chunk.getPos().z
                 && y >= chunk.getBottomY() && y < chunk.getBottomY() + chunk.getHeight()) {
@@ -790,7 +724,6 @@ public final class UndefChunks {
                 BiomeCoords.fromBlock(z), setup.noiseConfig().getMultiNoiseSampler());
     }
 
-    /** 每列最高的非空气方块在哪一层（树还没长，量的是地表） */
     private static int[] columnTops(ProtoChunk chunk, HeightLimitView view) {
         ChunkPos pos = chunk.getPos();
         BlockPos.Mutable cursor = new BlockPos.Mutable();
@@ -813,7 +746,6 @@ public final class UndefChunks {
         return tops;
     }
 
-    /** 原版「挖洞穴」这一步 */
     private static void carveCaves(Job job, Setup setup, ProtoChunk chunk, BiomeAccess biomeAccess) {
         if (SharedConstants.DISABLE_CARVERS) {
             return;
@@ -991,8 +923,6 @@ public final class UndefChunks {
         return true;
     }
 
-    /** 装饰索引表的键 */
-    /** 这个世界最近一次生成地形用的种子；没生成过就退回存档种子 */
     static long lastSeed(ServerWorld world) {
         Long seed = LAST_SEED.get(world.getRegistryKey());
         return seed != null ? seed : world.getSeed();
@@ -1002,7 +932,6 @@ public final class UndefChunks {
         return setup.forcedBiome() == null ? "auto" : setup.forcedBiome();
     }
 
-    /** 建（或直接拿缓存里的）feature 索引表 */
     @SuppressWarnings({"unchecked", "rawtypes"})
     static List<PlacedFeatureIndexer.IndexedFeatures> indexedFeatures(String key,
                                                                      NoiseChunkGenerator generator) {
@@ -1026,7 +955,6 @@ public final class UndefChunks {
         return text.length() <= 120 ? text : text.substring(0, 120) + "…";
     }
 
-    /** 把后台地形线程现在的调用堆栈抄进日志 */
     private static void logWorkerStack(Job job) {
         Thread thread = job.workerThread;
         if (thread == null) {
@@ -1042,7 +970,6 @@ public final class UndefChunks {
                 job.seedText, job.pos, job.stage, sb);
     }
 
-    /** 退路：不跑原版流程，直接问原版生成器「这一列长什么样」 */
     private static Terrain sampledTerrain(Job job, Setup setup) {
         HeightLimitView view = setup.view();
         ChunkPos pos = job.pos;
@@ -1077,7 +1004,6 @@ public final class UndefChunks {
         return new Terrain(columns, terrain.centerBiome(), terrain.groundTop(), false);
     }
 
-    /** 把临时区块里每一列都照抄下来，从最底下那一格一直抄到最高的非空气方块 */
     private static Terrain extractColumns(ColumnSourceFactory factory, Job job, Setup setup) {
         HeightLimitView view = setup.view();
         int bottom = view.getBottomY();
@@ -1148,7 +1074,6 @@ public final class UndefChunks {
         return entry.getKey().map(key -> key.getValue().getPath()).orElse("");
     }
 
-    /** 退路用：把采样出来的石头顶面照生物群系换掉（真的能跑原版流程时用不上这段） */
     private static Column applySurface(Column column, String biome) {
         BlockState[] states = column.states().clone();
         int solidIndex = -1;
@@ -1199,7 +1124,6 @@ public final class UndefChunks {
         return new Terrain(columns, biome, column.endY(), false);
     }
 
-    /** 虚空地形：只有最底下一层基岩。位置按存档自己的底部算，不是原版主世界的 -64 */
     private static Terrain voidTerrain(int floorY) {
         Column[] columns = new Column[256];
         Column column = new Column(floorY, new BlockState[]{BEDROCK});
@@ -1209,7 +1133,6 @@ public final class UndefChunks {
         return new Terrain(columns, "", floorY, false);
     }
 
-    /** 会不会下雪/结冰的生物群系 */
     private static boolean isCold(String biome) {
         return biome.contains("snow") || biome.contains("frozen") || biome.contains("cold")
                 || biome.contains("ice") || biome.equals("grove") || biome.contains("glacier");
@@ -1438,7 +1361,6 @@ public final class UndefChunks {
         job.phase = Phase.PLACING;
     }
 
-    /** 水放下去会给自己排计划刻，一跑起来就流走了。趁它还没跑，每 tick 清一次 */
     private static void dropTicks(ServerWorld world, ChunkPos pos) {
         // 多清一圈：水会试着往隔壁区块渗，刻排在那里就清不到了。
         BlockBox column = new BlockBox(pos.getStartX() - 1, world.getBottomY(), pos.getStartZ() - 1,
@@ -1447,7 +1369,6 @@ public final class UndefChunks {
         world.getFluidTickScheduler().clearNextTicks(column);
     }
 
-    /** 浮空岛、虚空这类源地形底下没有基岩，补一层，不然玩家挖穿就掉出去了 */
     private static void fillFloor(ServerWorld world, ChunkPos pos) {
         int y = world.getBottomY();
         BlockPos.Mutable cursor = new BlockPos.Mutable();
@@ -1534,7 +1455,6 @@ public final class UndefChunks {
         advance(player, job, placed);
     }
 
-    /** 一块处理完了：记个数，还有没生成的就把下一块排上去 */
     private static void advance(ServerPlayerEntity player, Job job, int placed) {
         Batch batch = job.batch;
         batch.done++;
@@ -1571,7 +1491,6 @@ public final class UndefChunks {
         WORKER.execute(() -> runJob(job2));
     }
 
-    /** 把这一区块的群系数据换成和地形配套的群系 */
     private static void paintBiome(Job job) {
         Setup setup = job.setup;
         if (setup.noiseConfig() == null) {
@@ -1601,7 +1520,6 @@ public final class UndefChunks {
         }
     }
 
-    /** 万一树正好长在玩家身上，把人往上挪到空的地方，别卡在方块里 */
     private static void liftPlayerIfStuck(ServerPlayerEntity player, Job job) {
         if (player == null) {
             // 命令方块发起的生成没有玩家要挪。
@@ -1630,7 +1548,6 @@ public final class UndefChunks {
                 || !world.getBlockState(head).getCollisionShape(world, head).isEmpty();
     }
 
-    /** 在地形上补树、仙人掌和花草；按种子稳定决定，同一片地形不会每次长得不一样 */
     private static int decorate(ServerWorld world, ChunkPos pos, int topWorldY, String centerBiome,
                                 long seed, int avoidX, int avoidZ) {
         Random rnd = new Random(seed * 0x9E3779B97F4A7C15L + pos.toLong());
@@ -1717,7 +1634,6 @@ public final class UndefChunks {
         return placed;
     }
 
-    /** 按生物群系决定长几棵树（只是大概数量，风格尽量贴原版） */
     private static int treeCountFor(String biome, Random rnd) {
         if (biome.contains("jungle") || biome.contains("dark_forest")) {
             return 7 + rnd.nextInt(4);
@@ -1789,7 +1705,6 @@ public final class UndefChunks {
         return placed;
     }
 
-    /** 从指定的最高点往下找地表（跳过空气和水） */
     private static int surfaceY(ServerWorld world, int x, int z, int fromY) {
         int bottom = Math.max(world.getBottomY() + 1, fromY - 80);
         BlockPos.Mutable pos = new BlockPos.Mutable(x, fromY, z);
