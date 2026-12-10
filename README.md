@@ -1,196 +1,58 @@
-# Undefined-World
-Undefined-World / 无定义世界
-
-在 Minecraft 里"按种子挖一块地过来"的模组。
-
-给一个种子，选一个世界类型和生物群系，模组会在后台把原版生成器跑一遍，再把算出来的地形、洞穴、矿脉、树木和结构，整块铺到你站着的那片区块上。
-
-不是新的维度冒险，也不是地图导出工具。它是一个地形搬运工：世界还是你那个世界，只是脚下这块地换成了另一个seed长出来的样子。
-
-它解决什么问题
-
-原版里想对比两个种子的地形，得开两个存档来回切；想在某片空地上放一座从别的种子长出来的山，只能靠 WorldEdit 手搓或结构方块。
-
-这个模组把这件事变成一条命令：
-
-站在想要的位置执行，脚下 16×16 就变成种子 12345 在主世界、自动生物群系下本该长成的样子——包括树、草、矿脉和洞穴。
-
-特性
-
-按种子生成单块地形：任意种子（数字或字符串），生成范围可选 1×1 / 3×3 / 9×9 区块。
-
-六种世界类型：主世界、放大化、超平坦、浮空岛、洞穴世界、无定义（虚空）。
-
-生物群系可控：留空按种子自动决定，也可以指定任意群系，包括模组新增的群系。
-
-装饰完整：不只地形，树、花草、矿脉、洞穴、湖泊都会按原版流程补齐。
-
-结构可选：小型（默认，避开重结构）或全部，共 20 个结构集，含试炼密室、远古城市、掠夺者前哨等。
-
-异步排队：生成任务进队列，不阻塞主线程；算太久会自动降级为"快速版"（只出地形，不补装饰），可再点一次重试。
-
-跟随版本注册表：群系与结构不写死名字，升级到新版本后新增内容自动纳入，不需要改配置。
-
-存档转换：把「无定义」存档一键复制成普通原版存档，转完卸掉模组也能正常打开。
-
-版本
-
-Minecraft
-
-模组版本
-
-Fabric Loader
-
-Fabric API
-
-Java
-
-26.1.2
-
-2.0.0-mc26.1
-
-0.19.5+
-
-0.155.3+26.1.2
-
-25
-
-1.21.10
-
-1.0.0-r18
-
-0.19.5+
-
-0.138.4+1.21.10
-
-21
-
-只装服务端也能用（命令由服务端执行）；客户端装上是为 L 键界面和存档转换。
-
-安装
-
-装好对应版本的 Fabric Loader 和 Fabric API。
-
-把 jar 丢进 mods/。
-
-单人游戏里需要有管理员权限（作弊开启，或给自己 op）。
-
-用法
-
-界面
-
-游戏内按 L：打开「地形生成」面板，填种子，选世界类型 / 生物群系 / 范围 / 生成内容，点「生成」。
-
-「选择世界」界面选中一个存档后，底部多一个 转换世界 按钮，用于把无定义存档转成原版存档。
-
-面板里的世界类型、生物群系都是分页列表，点一下即选中，适合触屏和手柄。
-
-命令
-
-命令
-
-作用
-
-/undefchunk
-
-用存档真实种子，在主世界、自动群系下生成脚下区块
-
-/undefchunk <种子>
-
-指定种子生成
-
-/undefchunk <种子> <世界类型>
-
-再指定世界类型（overworld / amplified / flat / floating / caves）
-
-/undefchunk <种子> <世界类型> auto
-
-生物群系按种子自动决定
-
-/undefchunk <种子> <世界类型> <群系>
-
-指定群系，如 minecraft:pale_garden
-
-/undefchunk <种子> <世界类型> <群系> lite
-
-只出地形与洞穴，跳过树木矿脉（更快）
-
-/undefchunk structure [small|all]
-
-在已生成地形上补结构，默认 small
-
-/undefchunk regen [vegetal|ores|lakes]
-
-原地重生成某一类内容
-
-/undef status
-
-查看重力系数、自然刷怪、飞行状态
-
-/undef gravity <0~1>
-
-调整重力系数（0 为无重力）
-
-/undef spawn <true|false>
-
-开关自然刷怪
-
-/undef fly <on|off>
-
-开关生存模式飞行
-
-命令不要求执行者是玩家：命令方块和控制台执行时，以命令源所在坐标为生成中心，进度和结果写进命令输出。
-
-生成范围
-
-界面里可选 1×1、3×3、9×9 区块。范围越大耗时越长，9×9 建议在空世界或超平坦里做。
-
-「无定义」世界类型
-
-模组自带一个 undefined 世界类型：4064 格高（从 -2032 到 2032）的虚空，无重力、可飞行、默认不刷怪。
-
-适合当"画布"：先在新世界选它，进去后用 /undefchunk 一块一块往里填地形，填完再用 转换世界 把存档变成普通原版世界。
-
-转换做的事很简单，但每一步都必要：
-
-整个存档复制一份，原存档一个字节都不动（相当于自动备份）。
-
-新存档的 level.dat 换成原版世界类型，种子和结构开关照旧。
-
-区块从 4064 格高改写成 384 格高——区块段、高度图、后处理表都要重算，否则游戏会在加载界面卡住。
-
-收回永久飞行、打开刷怪、删掉模组的设置文件。
-
-转完的存档卸载模组也能打开。
-
-原理
-
-简单说，是在内存里造一个"假世界"。
-
-模组实现了一个 WorldGenLevel，它只认识目标区块和周围一圈影子区块，上下各垫一层空壳防止邻居访问时死锁。然后把原版的 ChunkGenerator 套上去：设好种子、群系来源、结构设置，正常跑一遍 createBiomes → fillFromNoise → buildSurface → 装饰 → 雕刻。
-
-算完的方块不落在假世界里，而是逐块写回真实区块，再发包刷新客户端。真实世界的原版生成流程完全不参与，所以不会影响你走远之后自动生成的地形。
-
-已知限制
-
-湖泊重生成通常放不出东西：湖泊在原版流程里排在地表之后，等草和树长满了再补，canReplace 基本都判定失败。这是设计取舍，不是 bug。
-
-会覆盖目标区块的现有内容：包括箱子、实体所在的方块。别在自己家地板上随手执行。
-
-大范围生成会吃 CPU：9×9 加完整装饰在低配机器上要几十秒，期间服务器 TPS 会掉。建议一次一块。
-
-结构放置依赖当前区块已生成：先铺地形，再 structure，顺序反了结构会半埋或悬空。
-
-跨版本存档不通用：26.1.2 与 1.21.10 的世界数据格式不同，转换功能只在同版本内有效。
-
-从源码构建
-
-产物在 build/libs/。开发环境用 ./gradlew runServer 或 runClient。
-
-26.1.2 分支需要 JDK 25；1.21.10 分支需要 JDK 21。首次构建要联网拉依赖和客户端资源。
-
-致谢
-
-作者：CATS
-
-生成流程大量借用原版 ChunkGenerator 与 Fabric API 的事件，没有它们这个模组只能是一堆坐标计算。
+# Undefined World
+A Fabric mod that generates one chunk of terrain from any seed and puts it where you're standing.
+You give it a seed, a world type, and maybe a biome. It runs vanilla's chunk generator in memory with those settings, then copies the blocks into your world. Caves, ore, trees and structures come along with the terrain, because it's the same code path the game uses.
+No new dimension, no map exporter. It moves a piece of one world into another.
+Why
+Comparing two seeds normally means two save files and a lot of loading screens. Putting a mountain from seed A into the world you're actually building in normally means WorldEdit and a free afternoon.
+Here it's one command:
+/undefchunk 12345
+Stand where you want the chunk, run it, and the 16×16 under your feet becomes what seed 12345 would have produced there. Run it somewhere else and you get another piece. Nothing about the rest of your world changes.
+Requirements
+Minecraft	Mod version	Fabric Loader	Fabric API	Java
+26.1.2	2.0.0-mc26.1	0.19.5+	0.155.3+26.1.2	25
+1.21.10	1.0.0-r18	0.19.5+	0.138.4+1.21.10	21
+The mod works server-side. Install it on the client too if you want the in-game panel and the save converter.
+Commands
+Everything lives under /undefchunk and /undef. Both need gamemaster permission (cheats on in singleplayer, or op).
+Command	What it does
+/undefchunk	Use the save's real seed, overworld, automatic biome
+/undefchunk <seed>	Seed can be a number or a string
+/undefchunk <seed> <world>	overworld, amplified, flat, floating, caves
+/undefchunk <seed> <world> auto	Let the seed decide the biome
+/undefchunk <seed> <world> <biome>	e.g. minecraft:pale_garden
+/undefchunk <seed> <world> <biome> lite	Terrain and caves only, skip decoration
+/undefchunk structure [small|all]	Add structures to terrain that's already there
+/undefchunk regen [vegetal|ores|lakes]	Re-roll one category in place
+/undef status	Gravity, mob spawning, flight
+/undef gravity <0..1>	0 is zero-g
+/undef spawn <true|false>	Turn natural spawning on or off
+/undef fly <on|off>	Survival flight
+Command blocks and the console work too. They generate around the command source's position and write progress into the command output.
+Range is 1×1, 3×3 or 9×9 chunks, set in the panel rather than the command. 9×9 takes a while.
+The panel
+Press L in game. It gives you a seed field and four pickers: world type, biome, range, and how much to generate. The pickers are paged lists instead of scrolling ones, two columns a page, because scrolling a long list on a phone or with a controller is miserable.
+The biome list is read from the registry at runtime, so modded biomes show up without any configuration.
+Undefined world type
+There's a world type called Undefined: a void from y -2032 to 2032, no gravity, flight on, no mob spawning. It's a canvas. Pick it when you create a world, fly around, fill it in chunk by chunk, then convert the save when you're done.
+Converting a save
+Select a save in the world list and press Convert world at the bottom. The mod copies the entire save folder first, so the original stays untouched, then edits the copy:
+1. Swaps the world type in level.dat for a vanilla one. Seed and structure settings stay as they were.
+2. Rewrites the chunks from 4064 blocks tall to 384. The section list, heightmaps and post-processing data all have to be recalculated. Getting this wrong is what makes a converted world hang on the loading screen.
+3. Turns off permanent flight, turns spawning back on, deletes the mod's settings file.
+The result opens without the mod installed.
+How it works
+The mod implements its own WorldGenLevel. That fake world only knows about the target chunk and one ring of shadow chunks around it, with empty shells above and below so neighbour lookups don't deadlock on palette locks.
+Vanilla's ChunkGenerator runs against it with the seed, biome source and structure settings you asked for: createBiomes, fillFromNoise, buildSurface, decoration, carving. The blocks don't land in the fake world. They're written back into the real chunk one at a time, and the client gets a chunk packet.
+Your world's own generation never runs, so walking away afterwards behaves normally.
+Known limitations
+- Lakes usually regenerate nothing. In vanilla's pipeline lakes come after surface building. By the time you re-run them the ground is covered in grass and trees, and canReplace rejects almost everything. That's a consequence of the order, not something I plan to fix.
+- It overwrites whatever is in the target chunk, including containers. Don't run it on your base floor.
+- Big ranges are expensive. 9×9 with full decoration takes tens of seconds on a modest machine and the tick rate will notice. One chunk at a time is the sane default.
+- Run structure after the terrain, not before. Otherwise structures end up half-buried or floating.
+- Saves don't carry across versions. 26.1.2 and 1.21.10 use different world formats, and the converter only works within one version.
+Building
+./gradlew build
+Output lands in build/libs. For development, ./gradlew runServer or runClient.
+The 26.1.2 branch needs JDK 25, the 1.21.10 branch needs JDK 21. The first build downloads dependencies and client assets, so give it a few minutes.
+Credits
+Made by CATS. The heavy lifting is vanilla's chunk generator and Fabric's event API. Without them this would just be a pile of coordinate math.
