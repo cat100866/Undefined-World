@@ -1,0 +1,321 @@
+package cn.blockforge.generated.mod133be628;
+
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtSizeTracker;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.World;
+import net.minecraft.world.storage.RegionFile;
+import net.minecraft.world.storage.StorageKey;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.IntConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/** 把「无定义」世界里的区块数据，改写成普通原版世界能读的样子 */
+final class UndefChunkFix {
+    private static final Pattern REGION_NAME = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
+
+    /** 每个区块里一列有几个高度值（16 × 16） */
+    private static final int COLUMNS = 256;
+
+    record Outcome(int chunks, Integer surfaceY) {
+        static final Outcome NONE = new Outcome(0, null);
+    }
+
+    private UndefChunkFix() {
+    }
+
+    /** 改写存档里主世界的所有区块文件 */
+    static Outcome rewrite(Path saveDir, int oldMinY, int oldHeight, int newMinY, int newHeight,
+                           int playerX, int playerZ, IntConsumer progress) throws IOException {
+        if (oldMinY == Integer.MIN_VALUE || newMinY == Integer.MIN_VALUE) {
+            return Outcome.NONE;
+        }
+        if (oldMinY == newMinY && oldHeight == newHeight) {
+            // 高度范围一样，原样就是对的，不用动。
+            return Outcome.NONE;
+        }
+        Path regionDir = saveDir.resolve("region");
+        if (!Files.isDirectory(regionDir)) {
+            return Outcome.NONE;
+        }
+
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> list = Files.list(regionDir)) {
+            list.filter(Files::isRegularFile)
+                    .filter(path -> REGION_NAME.matcher(path.getFileName().toString()).matches())
+                    .forEach(files::add);
+        }
+        files.sort(Comparator.comparing(path -> path.getFileName().toString()));
+        if (files.isEmpty()) {
+            return Outcome.NONE;
+        }
+
+        Path fileName = saveDir.getFileName();
+        String levelName = fileName == null ? "converted" : fileName.toString();
+        StorageKey key = new StorageKey(levelName, World.OVERWORLD, "chunk");
+
+        int total = 0;
+        Integer surfaceY = null;
+        for (int index = 0; index < files.size(); index++) {
+            Path file = files.get(index);
+            Matcher matcher = REGION_NAME.matcher(file.getFileName().toString());
+            if (!matcher.matches()) {
+                continue;
+            }
+            int regionX = Integer.parseInt(matcher.group(1));
+            int regionZ = Integer.parseInt(matcher.group(2));
+            int fixed = 0;
+            try (RegionFile region = new RegionFile(key, file, regionDir, false)) {
+                for (int dz = 0; dz < 32; dz++) {
+                    for (int dx = 0; dx < 32; dx++) {
+                        ChunkPos pos = new ChunkPos(regionX * 32 + dx, regionZ * 32 + dz);
+                        if (!region.hasChunk(pos)) {
+                            continue;
+                        }
+                        NbtCompound chunk = read(region, pos);
+                        if (chunk == null) {
+                            continue;
+                        }
+                        Integer surface;
+                        try {
+                            surface = convertChunk(chunk, oldMinY, oldHeight, newMinY, newHeight, playerX, playerZ);
+                        } catch (RuntimeException e) {
+                            UndefMod.LOGGER.warn("转换区块 {} 失败，跳过（进游戏后这块会重新生成）：{}",
+                                    pos, e.toString());
+                            continue;
+                        }
+                        if (surface != null) {
+                            surfaceY = surface;
+                        }
+                        try (DataOutputStream out = region.getChunkOutputStream(pos)) {
+                            NbtIo.write(chunk, out);
+                        }
+                        fixed++;
+                    }
+                }
+                region.sync();
+            } catch (IOException e) {
+                // 一整个 region 文件读不了，不影响别的文件：记一笔接着来。
+                UndefMod.LOGGER.warn("转换区块文件 {} 失败（跳过）：{}", file.getFileName(), e.toString());
+            }
+            total += fixed;
+            progress.accept(55 + (int) (30.0 * (index + 1) / files.size()));
+        }
+        return new Outcome(total, surfaceY);
+    }
+
+    private static NbtCompound read(RegionFile region, ChunkPos pos) {
+        try {
+            DataInputStream in = region.getChunkInputStream(pos);
+            if (in == null) {
+                return null;
+            }
+            try (DataInputStream stream = in) {
+                return NbtIo.readCompound(stream, NbtSizeTracker.ofUnlimitedBytes());
+            }
+        } catch (IOException | RuntimeException e) {
+            UndefMod.LOGGER.warn("读取区块 {} 失败（跳过）：{}", pos, e.toString());
+            return null;
+        }
+    }
+
+    private static Integer convertChunk(NbtCompound root, int oldMinY, int oldHeight,
+                                        int newMinY, int newHeight, int playerX, int playerZ) {
+        NbtCompound data = root.getCompound("Level").orElse(root);
+
+        int oldBottom = Math.floorDiv(oldMinY, 16);
+        int newBottom = Math.floorDiv(newMinY, 16);
+        int newTop = Math.floorDiv(newMinY + newHeight - 1, 16);
+        int newMaxY = newMinY + newHeight - 1;
+
+        NbtList sections = data.getListOrEmpty("sections");
+        NbtList keptSections = new NbtList();
+        for (NbtElement element : sections) {
+            if (!(element instanceof NbtCompound section)) {
+                continue;
+            }
+            int y = section.getByte("Y", (byte) 0);
+            if (y >= newBottom && y <= newTop) {
+                keptSections.add(section);
+            }
+        }
+        data.put("sections", keptSections);
+
+        // 2）高度图：同一个地表，底不一样了，存的值要跟着平移。
+        long[] surface = shiftHeightmaps(data, oldMinY, oldHeight, newMinY, newHeight);
+
+        // 3）后处理表：按「第几段」编号，段号整体平移。
+        shiftPostProcessing(data, oldBottom, newBottom, newTop);
+
+        // 4）方块实体、计划刻、实体：y 跑出新世界的就不要了。
+        filterByY(data, "block_entities", newMinY, newMaxY);
+        filterByY(data, "block_ticks", newMinY, newMaxY);
+        filterByY(data, "fluid_ticks", newMinY, newMaxY);
+        filterEntities(data, newMinY, newMaxY);
+
+        data.remove("blending_data");
+        data.remove("below_zero_retrogen");
+        data.remove("carving_mask");
+        data.putInt("yPos", newBottom);
+
+        // 6）顺手记下玩家脚下那块的地表，出生点要用。
+        if (data.getInt("xPos", Integer.MIN_VALUE) == (playerX >> 4)
+                && data.getInt("zPos", Integer.MIN_VALUE) == (playerZ >> 4)
+                && surface != null) {
+            int bits = bitsFor(newHeight);
+            int index = (playerX & 15) + (playerZ & 15) * 16;
+            int value = readBits(surface, bits, index);
+            if (value > 0) {
+                return Math.min(value + newMinY, newMaxY - 1);
+            }
+        }
+        return null;
+    }
+
+    private static long[] shiftHeightmaps(NbtCompound data, int oldMinY, int oldHeight,
+                                          int newMinY, int newHeight) {
+        Optional<NbtCompound> optional = data.getCompound("Heightmaps");
+        if (optional.isEmpty()) {
+            return null;
+        }
+        NbtCompound heightmaps = optional.get();
+        int oldBits = bitsFor(oldHeight);
+        int newBits = bitsFor(newHeight);
+        long[] result = null;
+        for (String key : new ArrayList<>(heightmaps.getKeys())) {
+            Optional<long[]> stored = heightmaps.getLongArray(key);
+            if (stored.isEmpty()) {
+                continue;
+            }
+            long[] raw = stored.get();
+            if (raw.length != wordsFor(oldBits)) {
+                heightmaps.remove(key);
+                continue;
+            }
+            int shift = oldMinY - newMinY;
+            int max = newHeight;
+            long[] fixed = new long[wordsFor(newBits)];
+            for (int i = 0; i < COLUMNS; i++) {
+                int value = readBits(raw, oldBits, i) + shift;
+                if (value < 0) {
+                    value = 0;
+                } else if (value > max) {
+                    value = max;
+                }
+                writeBits(fixed, newBits, i, value);
+            }
+            heightmaps.putLongArray(key, fixed);
+            if ("WORLD_SURFACE".equals(key)) {
+                result = fixed;
+            }
+        }
+        return result;
+    }
+
+    private static void shiftPostProcessing(NbtCompound data, int oldBottom, int newBottom, int newTop) {
+        NbtList old = data.getListOrEmpty("PostProcessing");
+        if (old.isEmpty()) {
+            return;
+        }
+        int count = newTop - newBottom + 1;
+        int shift = newBottom - oldBottom;
+        NbtList fixed = new NbtList();
+        for (int i = 0; i < count; i++) {
+            int from = i + shift;
+            fixed.add(from >= 0 && from < old.size() ? old.getListOrEmpty(from) : new NbtList());
+        }
+        data.put("PostProcessing", fixed);
+    }
+
+    /** 列表里每项都有 y 坐标（方块实体、计划刻），y 出了新世界的丢掉 */
+    private static void filterByY(NbtCompound data, String key, int minY, int maxY) {
+        Optional<NbtList> optional = data.getList(key);
+        if (optional.isEmpty()) {
+            return;
+        }
+        NbtList fixed = new NbtList();
+        for (NbtElement element : optional.get()) {
+            if (!(element instanceof NbtCompound entry)) {
+                continue;
+            }
+            int y = entry.getInt("y", 0);
+            if (y >= minY && y <= maxY) {
+                fixed.add(entry);
+            }
+        }
+        data.put(key, fixed);
+    }
+
+    /** 实体用 Pos 列表里的 y */
+    private static void filterEntities(NbtCompound data, int minY, int maxY) {
+        Optional<NbtList> optional = data.getList("entities");
+        if (optional.isEmpty()) {
+            return;
+        }
+        NbtList fixed = new NbtList();
+        for (NbtElement element : optional.get()) {
+            if (!(element instanceof NbtCompound entry)) {
+                continue;
+            }
+            Optional<NbtList> pos = entry.getList("Pos");
+            if (pos.isEmpty() || pos.get().size() < 3) {
+                continue;
+            }
+            double y = pos.get().getDouble(1, 0.0);
+            if (y >= minY && y <= maxY + 1) {
+                fixed.add(entry);
+            }
+        }
+        data.put("entities", fixed);
+    }
+
+    /** 存一个高度要几位：原版是 ceil(log2(高度 + 1)) */
+    private static int bitsFor(int height) {
+        int bits = 0;
+        while ((1 << bits) <= height) {
+            bits++;
+        }
+        return bits;
+    }
+
+    private static int wordsFor(int bits) {
+        int perLong = 64 / bits;
+        return (COLUMNS + perLong - 1) / perLong;
+    }
+
+    private static int readBits(long[] words, int bits, int index) {
+        int perLong = 64 / bits;
+        int word = index / perLong;
+        if (word < 0 || word >= words.length) {
+            return 0;
+        }
+        int offset = (index % perLong) * bits;
+        long mask = (1L << bits) - 1L;
+        return (int) ((words[word] >>> offset) & mask);
+    }
+
+    private static void writeBits(long[] words, int bits, int index, int value) {
+        int perLong = 64 / bits;
+        int word = index / perLong;
+        if (word < 0 || word >= words.length) {
+            return;
+        }
+        int offset = (index % perLong) * bits;
+        long mask = (1L << bits) - 1L;
+        words[word] = (words[word] & ~(mask << offset)) | (((long) value & mask) << offset);
+    }
+}

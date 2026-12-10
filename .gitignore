@@ -1,0 +1,27 @@
+# Gradle
+build/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 开发时生成的存档、日志、截图
+run/
+run-*/
+logs/
+screenshots/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+out/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 编译产物
+*.class

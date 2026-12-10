@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "mod_133be628",
+  "version": "${version}",
+  "name": "无定义世界",
+  "description": "「无定义」世界类型",
+  "authors": [
+    "CATS"
+  ],
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "cn.blockforge.generated.mod133be628.UndefMod"
+    ],
+    "client": [
+      "cn.blockforge.generated.mod133be628.UndefClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    "mod_133be628.mixins.json",
+    "mod_133be628.client.mixins.json"
+  ]
+}
