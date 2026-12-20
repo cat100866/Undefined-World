@@ -22,6 +22,7 @@ Stand where you want the chunk, run it, and the 16×16 under your feet becomes w
 
 | Minecraft | Mod version | Fabric Loader | Fabric API | Java |
 |---|---|---|---|---|
+| 26.4.1 | 3.0.0-mc26.4-r1 | 0.20.1+ | 0.170.0+26.4.1 | 25 |
 | 26.1.2 | 2.0.0-mc26.1-r1 | 0.19.5+ | 0.155.3+26.1.2 | 25 |
 | 1.21.10 | 1.0.0-r21 | 0.19.5+ | 0.138.4+1.21.10 | 21 |
 
@@ -89,7 +90,7 @@ Your world's own generation never runs, so walking away afterwards behaves norma
 - **It overwrites whatever is in the target chunk**, including containers. Don't run it on your base floor.
 - **Big ranges are expensive.** 9×9 with full decoration takes tens of seconds on a modest machine and the tick rate will notice. One chunk at a time is the sane default.
 - **Run `structure` after the terrain, not before.** Otherwise structures end up half-buried or floating.
-- **Saves don't carry across versions.** 26.1.2 and 1.21.10 use different world formats, and the converter only works within one version.
+- **Saves don't carry across versions.** 26.4.1, 26.1.2 and 1.21.10 use different world formats, and the converter only works within one version.
 
 ## Building
 
@@ -99,7 +100,7 @@ Your world's own generation never runs, so walking away afterwards behaves norma
 
 Output lands in `build/libs`. For development, `./gradlew runServer` or `runClient`.
 
-The 26.1.2 branch needs JDK 25, the 1.21.10 branch needs JDK 21. The first build downloads dependencies and client assets, so give it a few minutes.
+The 26.4.1 and 26.1.2 branches need JDK 25, the 1.21.10 branch needs JDK 21. The first build downloads dependencies and client assets, so give it a few minutes.
 
 ## Credits
 
